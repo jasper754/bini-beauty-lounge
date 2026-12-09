@@ -1,5 +1,17 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Reservation management
+
+Customer reservations and the administrator dashboard use the same SQLite database configured in `prisma/schema.prisma` (`prisma/dev.db`). To apply the current schema, preserve/backfill existing reservations, and provision the administrator account from environment variables, run:
+
+```bash
+npm run db:setup
+```
+
+This setup does not clear reservation, customer, service, or payment records. Configure `ADMIN_SESSION_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `.env.local` before provisioning the admin account. Keep `.env.local` private and use unique production credentials.
+
+Run the site with `npm run dev`. Customers submit and check reservations at `/book`; administrators sign in at `/admin/login` and manage reservations at `/admin/dashboard`. Reservation status updates are shared through SQLite and refreshed automatically on both sides. A date/time slot accepts one active reservation; rejected, cancelled, and completed reservations release the slot.
+
 ## Getting Started
 
 First, run the development server:
