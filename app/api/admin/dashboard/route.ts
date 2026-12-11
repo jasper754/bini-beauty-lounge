@@ -8,7 +8,14 @@ export async function GET() {
   }
 
   const [customers, services, staff, appointments, payments] = await Promise.all([
-    prisma.customer.findMany({ orderBy: { id: "asc" } }),
+    prisma.customer.findMany({
+      include: {
+        account: {
+          select: { email: true, role: true, createdAt: true },
+        },
+      },
+      orderBy: { id: "asc" },
+    }),
     prisma.service.findMany({ orderBy: { id: "asc" } }),
     prisma.staff.findMany({ orderBy: { id: "asc" } }),
     prisma.appointment.findMany({
@@ -24,7 +31,16 @@ export async function GET() {
   return NextResponse.json({
     today: new Date().toLocaleDateString("en-CA"),
     currentDate: new Date().toLocaleDateString("en-PH", { dateStyle: "full" }),
-    customers,
+    customers: customers.map(({ account, ...customer }) => ({
+      ...customer,
+      email: account?.email ?? customer.email,
+      registeredAt: account?.createdAt?.toISOString() ?? null,
+      accountStatus: account
+        ? account.role === "customer"
+          ? "Active"
+          : "Administrator"
+        : "No account",
+    })),
     services,
     staff,
     appointments: appointments.map((appointment) => ({

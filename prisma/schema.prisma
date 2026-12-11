@@ -12,8 +12,10 @@ model Customer {
   name         String
   phone        String
   email        String?
+  accountId    Int?          @unique
   appointments Appointment[]
   payments     Payment[]
+  account      Account?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
 }
 
 model Account {
@@ -22,6 +24,11 @@ model Account {
   passwordHash String
   role         String   @default("customer")
   createdAt    DateTime @default(now())
+  emailVerifiedAt DateTime?
+  profileImageUrl String?
+  customer     Customer?
+  verificationTokens EmailVerificationToken[]
+  googleIdentity GoogleIdentity?
 }
 
 model Service {
@@ -79,4 +86,33 @@ model Payment {
   status     String @default("Pending")
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+model EmailVerificationToken {
+  id        Int      @id @default(autoincrement())
+  tokenHash String   @unique
+  accountId Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+}
+
+model AuthRateLimit {
+  key             String   @id
+  count           Int
+  windowStartedAt DateTime
+
+  @@index([windowStartedAt])
+}
+
+model GoogleIdentity {
+  id        Int      @id @default(autoincrement())
+  subject   String   @unique
+  email     String
+  accountId Int      @unique
+  createdAt DateTime @default(now())
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
 }

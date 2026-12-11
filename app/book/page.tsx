@@ -57,6 +57,11 @@ export default function BookingPage() {
         setServices(data.services ?? []);
         setAvailableTimes(data.availableTimes ?? []);
         setToday(data.today ?? "");
+        if (data.profile) {
+          setFullName(data.profile.name ?? "");
+          setEmail(data.profile.email ?? "");
+          setPhone(data.profile.phone ?? "");
+        }
       })
       .catch(() => setError("We could not load the available appointments."));
   }, []);
@@ -252,7 +257,7 @@ export default function BookingPage() {
             </label>
             <label className="text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5]">
               EMAIL ADDRESS *
-              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className={fieldClass} placeholder="you@example.com" autoComplete="email" />
+              <input type="email" value={email} readOnly className={`${fieldClass} read-only:opacity-70`} placeholder="you@example.com" autoComplete="email" />
             </label>
             <label className="text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5]">
               CONTACT NUMBER *

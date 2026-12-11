@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getCustomerSession } from "@/lib/auth";
 
 const AVAILABLE_TIMES = ["09:00", "10:30", "12:00", "13:30", "15:00", "16:30"];
 const MAX_GUESTS = 6;
 
 export async function GET(request: Request) {
+  const account = await getCustomerSession();
+  const customer = account
+    ? await prisma.customer.findUnique({ where: { accountId: account.id }, select: { name: true, email: true, phone: true } })
+    : null;
+  const profile = customer ? { ...customer, email: account?.email ?? customer.email } : null;
   const date = new URL(request.url).searchParams.get("date");
   const today = new Date().toLocaleDateString("en-CA");
   const services = await prisma.service.findMany({
@@ -14,7 +20,7 @@ export async function GET(request: Request) {
   });
 
   if (!date) {
-    return NextResponse.json({ services, availableTimes: AVAILABLE_TIMES, today });
+    return NextResponse.json({ services, availableTimes: AVAILABLE_TIMES, today, profile });
   }
 
   const [claims, legacyReservations] = await Promise.all([
@@ -37,6 +43,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     services,
     today,
+    profile,
     availableTimes: AVAILABLE_TIMES.filter((time) => {
       if (bookedTimes.has(time)) return false;
       if (date !== today) return true;
@@ -47,10 +54,15 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const account = await getCustomerSession();
+  if (!account) {
+    return NextResponse.json({ error: "Please sign in with a customer account to book an appointment." }, { status: 401 });
+  }
+
   try {
     const body = await request.json();
     const name = String(body.fullName ?? "").trim();
-    const email = String(body.email ?? "").trim().toLowerCase();
+    const email = account.email;
     const phone = String(body.phone ?? "").trim();
     const date = String(body.date ?? "").trim();
     const time = String(body.time ?? "").trim();
@@ -117,7 +129,7 @@ export async function POST(request: Request) {
       include: { customer: true, service: true },
     });
     if (existingSubmission) {
-      if (existingSubmission.customer.email !== email) {
+      if (existingSubmission.customer.accountId !== account.id) {
         return NextResponse.json({ error: "Reservation request could not be verified." }, { status: 409 });
       }
       return NextResponse.json({ confirmation: toConfirmation(existingSubmission) });
@@ -126,13 +138,12 @@ export async function POST(request: Request) {
     let created;
     try {
       created = await prisma.$transaction(async (transaction) => {
-        const existingCustomer = await transaction.customer.findFirst({ where: { email } });
-        const customer = existingCustomer
-          ? await transaction.customer.update({
-              where: { id: existingCustomer.id },
-              data: { name, phone },
-            })
-          : await transaction.customer.create({ data: { name, email, phone } });
+        const customer = await transaction.customer.findUnique({ where: { accountId: account.id } });
+        if (!customer) throw new Error("Customer account is missing its customer profile.");
+        await transaction.customer.update({
+          where: { id: customer.id },
+          data: { name, phone, email },
+        });
         const appointment = await transaction.appointment.create({
           data: {
             customerId: customer.id,
@@ -164,7 +175,7 @@ export async function POST(request: Request) {
           where: { submissionKey },
           include: { customer: true, service: true },
         });
-        if (submitted && submitted.customer.email === email) {
+        if (submitted && submitted.customer.accountId === account.id) {
           return NextResponse.json({ confirmation: toConfirmation(submitted) }, { status: 200 });
         }
       }

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Clock3, MapPin } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronDown, Clock3, MapPin } from "lucide-react";
 
 export default function ContactPage() {
   return (
@@ -17,9 +17,24 @@ export default function ContactPage() {
           <p className="mx-auto mt-5 max-w-sm text-[11px] leading-5 text-[#66581f]">
             Begin with a moment for yourself. Choose a service and a time that works for you.
           </p>
-          <Link href="/book" scroll={false} className="mt-7 inline-flex min-h-11 items-center gap-3 bg-[#171715] px-6 text-[9px] font-bold tracking-[0.17em] text-[#f2eee4] shadow-md transition hover:bg-[#302d22]">
-            BOOK YOUR APPOINTMENT <ArrowRight size={14} />
-          </Link>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <Link href="/book" scroll={false} className="inline-flex min-h-11 items-center gap-3 bg-[#171715] px-6 text-[9px] font-bold tracking-[0.17em] text-[#f2eee4] shadow-md transition hover:bg-[#302d22]">
+              BOOK YOUR APPOINTMENT <ArrowRight size={14} />
+            </Link>
+            <details className="group relative text-left">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 border border-[#201e17]/50 px-6 text-[9px] font-bold tracking-[0.17em] text-[#201e17] transition hover:bg-[#201e17]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#201e17]">
+                EXPLORE <ChevronDown size={14} className="transition group-open:rotate-180" />
+              </summary>
+              <nav className="absolute left-0 top-full z-20 mt-2 grid min-w-full gap-1 border border-[#b9a24c]/50 bg-[#171715] p-2 text-left shadow-lg">
+                <Link href="/services" scroll={false} className="whitespace-nowrap px-3 py-2 text-[9px] font-semibold tracking-[0.14em] text-[#f2eee4] transition hover:bg-white/5 hover:text-[#d0b442]">
+                  OUR SERVICES
+                </Link>
+                <Link href="/about" scroll={false} className="whitespace-nowrap px-3 py-2 text-[9px] font-semibold tracking-[0.14em] text-[#f2eee4] transition hover:bg-white/5 hover:text-[#d0b442]">
+                  OUR STORY
+                </Link>
+              </nav>
+            </details>
+          </div>
         </div>
       </section>
 
@@ -45,7 +60,7 @@ export default function ContactPage() {
             <div className="flex flex-col items-start gap-3 text-[10px] text-[#9b9686]">
               <Link href="/services" scroll={false} className="hover:text-[#d0b442]">Our services</Link>
               <Link href="/about" scroll={false} className="hover:text-[#d0b442]">Our story</Link>
-              <Link href="/dashboard" scroll={false} className="hover:text-[#d0b442]">Management</Link>
+              <Link href="/login" scroll={false} className="hover:text-[#d0b442]">My account</Link>
             </div>
           </div>
         </div>

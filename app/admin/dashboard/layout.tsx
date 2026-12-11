@@ -1,8 +1,12 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { getAdminSession } from "@/lib/auth";
 
+export const instant = false;
+
 async function AdminGuard({ children }: { children: React.ReactNode }) {
+  await connection();
   const admin = await getAdminSession();
   if (!admin) redirect("/admin/login");
   return children;

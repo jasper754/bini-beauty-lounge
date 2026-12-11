@@ -69,6 +69,7 @@ export default function PageTransition({ children }: { children: ReactNode }) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const isDashboard = pathname === "/dashboard" || pathname.startsWith("/admin");
+  const [authenticatedHeaderVisible, setAuthenticatedHeaderVisible] = useState(false);
   const previousPath = useRef(pathname);
   const outgoingChildren = useRef(children);
   const carouselRef = useRef<CarouselState | null>(null);
@@ -219,8 +220,8 @@ export default function PageTransition({ children }: { children: ReactNode }) {
 
   return (
     <div className="fixed inset-0 isolate overflow-hidden bg-[#111110]" onClickCapture={handleClickCapture}>
-      {!isDashboard && <SiteHeader />}
-      <div className={`absolute inset-x-0 bottom-0 overflow-hidden bg-[#111110] ${isDashboard ? "top-0" : "top-[82px]"}`}>
+      <SiteHeader onVisibilityChange={setAuthenticatedHeaderVisible} />
+      <div className={`absolute inset-x-0 bottom-0 overflow-hidden bg-[#111110] ${authenticatedHeaderVisible ? "top-[82px]" : "top-0"}`}>
         {displayCarousel ? (
           <AnimatePresence mode="sync" initial={false} custom={displayCarousel.direction}>
             {displayCarousel.steps.slice(0, displayCarousel.index + 1).map((step, index) => {

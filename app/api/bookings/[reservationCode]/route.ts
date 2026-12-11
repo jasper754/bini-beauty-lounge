@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getCustomerSession } from "@/lib/auth";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ reservationCode: string }> }
 ) {
+  const account = await getCustomerSession();
+  if (!account) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { reservationCode } = await params;
-  const email = new URL(request.url).searchParams.get("email")?.trim().toLowerCase();
-  if (!email) {
-    return NextResponse.json({ error: "Reservation email is required." }, { status: 400 });
-  }
 
   const appointment = await prisma.appointment.findFirst({
     where: {
       reservationCode: reservationCode.toUpperCase(),
-      customer: { email },
+      customer: { accountId: account.id },
     },
     include: { customer: true, service: true },
   });
