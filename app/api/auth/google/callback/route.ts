@@ -235,7 +235,7 @@ export async function GET(request: Request) {
       return createdAccount;
     });
 
-    const response = NextResponse.redirect(new URL("/dashboard", appUrl));
+    const response = NextResponse.redirect(new URL("/", appUrl));
     response.cookies.set(sessionCookie, createSessionToken(account.id), {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

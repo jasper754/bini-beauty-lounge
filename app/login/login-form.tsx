@@ -57,7 +57,7 @@ export default function LoginForm() {
         setError(data.error || "Authentication failed. Please try again.");
         return;
       }
-      router.push(data.role === "admin" ? "/admin/dashboard" : (safeNext ?? "/dashboard"));
+      router.push(data.role === "admin" ? "/admin/dashboard" : (safeNext ?? "/"));
       router.refresh();
     } catch (requestError) {
       console.error("Authentication request failed:", requestError);

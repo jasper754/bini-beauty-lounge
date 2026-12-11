@@ -6,7 +6,7 @@ import { consumeRateLimit, getClientAddress, rateLimitResponse } from "@/lib/rat
 export async function POST(request: Request) {
   const clientAddress = getClientAddress(request);
   try {
-    const limit = await consumeRateLimit("login-ip", clientAddress, 10, 15 * 60 * 1000);
+    const limit = await consumeRateLimit("login-ip", clientAddress, 10, 60 * 1000);
     if (!limit.allowed) return rateLimitResponse(limit.retryAfterSeconds, "login-ip");
   } catch (error) {
     console.error("Could not enforce login rate limit:", error);
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     }
     let emailLimit;
     try {
-      emailLimit = await consumeRateLimit("login-email", email, 8, 15 * 60 * 1000);
+      emailLimit = await consumeRateLimit("login-email", email, 8, 60 * 1000);
     } catch (error) {
       console.error("Could not enforce login email rate limit:", error);
       return NextResponse.json({ error: "Sign in is temporarily unavailable.", code: "RATE_LIMIT_UNAVAILABLE" }, { status: 503 });

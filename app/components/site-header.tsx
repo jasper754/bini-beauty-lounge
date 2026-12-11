@@ -55,6 +55,7 @@ export default function SiteHeader({
     try {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) throw new Error("Unable to log out. Please try again.");
+      window.dispatchEvent(new Event("bini-auth-changed"));
       router.push("/");
       router.refresh();
     } catch (error) {
@@ -102,8 +103,6 @@ export default function SiteHeader({
         <div className="hidden items-center gap-3 sm:flex">
           {role === "admin" ? (
             <Link href="/admin/dashboard" scroll={false} className="text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5] hover:text-[#d0b442]">ADMIN DASHBOARD</Link>
-          ) : role === "customer" ? (
-            <Link href="/dashboard#appointments" scroll={false} className="text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5] hover:text-[#d0b442]">APPOINTMENTS</Link>
           ) : null}
         </div>
         <details className="relative">
@@ -137,8 +136,6 @@ export default function SiteHeader({
             ))}
             {role === "admin" ? (
               <Link href="/admin/dashboard" scroll={false} className="text-[#d0b442]">ADMIN DASHBOARD</Link>
-            ) : role === "customer" ? (
-              <Link href="/dashboard#appointments" scroll={false} className="text-[#d0b442]">APPOINTMENTS</Link>
             ) : null}
           </nav>
         </details>

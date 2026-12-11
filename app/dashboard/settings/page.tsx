@@ -21,8 +21,8 @@ export default async function CustomerSettingsPage() {
   return (
     <main className="min-h-full bg-[#111110] px-6 py-10 text-[#f2eee4] md:px-10 md:py-14 lg:px-16">
       <section className="mx-auto max-w-[900px]">
-        <Link href="/dashboard" scroll={false} className="inline-flex items-center gap-2 text-[9px] font-semibold tracking-[0.16em] text-[#b9b4a5] transition hover:text-[#d0b442]">
-          <ArrowLeft size={14} /> BACK TO MY APPOINTMENTS
+        <Link href="/" scroll={false} className="inline-flex items-center gap-2 text-[9px] font-semibold tracking-[0.16em] text-[#b9b4a5] transition hover:text-[#d0b442]">
+          <ArrowLeft size={14} /> BACK TO HOME
         </Link>
         <p className="mt-8 text-[9px] font-semibold tracking-[0.28em] text-[#d0b442]">— ACCOUNT PREFERENCES</p>
         <h1 className="mt-3 font-serif text-4xl">Settings</h1>

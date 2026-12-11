@@ -8,6 +8,7 @@ export async function POST(request: Request) {
 
   const formData = await request.formData();
   const appointmentId = Number(formData.get("appointmentId"));
+  const returnToHome = formData.get("returnTo") === "/";
   if (!Number.isInteger(appointmentId) || appointmentId < 1) {
     return NextResponse.json({ error: "Invalid appointment." }, { status: 400 });
   }
@@ -27,5 +28,5 @@ export async function POST(request: Request) {
     prisma.appointment.update({ where: { id: appointment.id }, data: { status: "CANCELLED" } }),
     prisma.reservationSlot.deleteMany({ where: { appointmentId: appointment.id } }),
   ]);
-  return NextResponse.redirect(new URL("/dashboard", request.url), { status: 303 });
+  return NextResponse.redirect(new URL(returnToHome ? "/" : "/dashboard", request.url), { status: 303 });
 }
