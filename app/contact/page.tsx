@@ -1,10 +1,12 @@
 import Image from "next/image";
 import { Clock3, MapPin } from "lucide-react";
 import ContactDetails from "@/app/components/contact-details";
+import CustomerHomeAppointments from "@/app/components/customer-home-appointments";
 
 export default function ContactPage() {
   return (
     <main className="min-h-full bg-[#111110] text-[#f2eee4]">
+      <CustomerHomeAppointments />
       <ContactDetails />
 
       <footer className="bg-[#111110] px-6 pb-7 pt-10 md:px-10 lg:px-16">

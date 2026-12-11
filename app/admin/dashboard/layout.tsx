@@ -13,5 +13,5 @@ async function AdminGuard({ children }: { children: React.ReactNode }) {
 }
 
 export default function AdminDashboardLayout({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<main className="min-h-screen bg-[#0d1520]" />}>{<AdminGuard>{children}</AdminGuard>}</Suspense>;
+  return <Suspense fallback={<main className="min-h-screen bg-[#111110]" />}>{<AdminGuard>{children}</AdminGuard>}</Suspense>;
 }

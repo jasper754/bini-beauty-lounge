@@ -5,6 +5,27 @@ import { getCustomerSession } from "@/lib/auth";
 
 const AVAILABLE_TIMES = ["09:00", "10:30", "12:00", "13:30", "15:00", "16:30"];
 const MAX_GUESTS = 6;
+const BUSINESS_TIME_ZONE = "Asia/Manila";
+
+function businessDate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BUSINESS_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function businessTime(date = new Date()) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: BUSINESS_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
 
 export async function GET(request: Request) {
   const account = await getCustomerSession();
@@ -13,8 +34,9 @@ export async function GET(request: Request) {
     : null;
   const profile = customer ? { ...customer, email: account?.email ?? customer.email } : null;
   const date = new URL(request.url).searchParams.get("date");
-  const today = new Date().toLocaleDateString("en-CA");
+  const today = businessDate();
   const services = await prisma.service.findMany({
+    where: { archivedAt: null, isAvailable: true },
     orderBy: { id: "asc" },
     select: { id: true, name: true, price: true, duration: true },
   });
@@ -29,7 +51,7 @@ export async function GET(request: Request) {
       where: {
         date,
         slot: null,
-        status: { in: ["PENDING", "CONFIRMED", "Pending", "Approved"] },
+        status: { in: ["PENDING", "CONFIRMED", "IN_SERVICE", "Pending", "Approved"] },
       },
       select: { time: true },
     }),
@@ -38,7 +60,7 @@ export async function GET(request: Request) {
     ...claims.map((claim) => claim.time),
     ...legacyReservations.map((reservation) => reservation.time),
   ]);
-  const now = new Date();
+  const now = businessTime();
 
   return NextResponse.json({
     services,
@@ -47,8 +69,7 @@ export async function GET(request: Request) {
     availableTimes: AVAILABLE_TIMES.filter((time) => {
       if (bookedTimes.has(time)) return false;
       if (date !== today) return true;
-      const [hour, minute] = time.split(":").map(Number);
-      return hour > now.getHours() || (hour === now.getHours() && minute > now.getMinutes());
+      return time > now;
     }),
   });
 }
@@ -91,25 +112,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Please select a valid reservation date and time." }, { status: 400 });
     }
     const [year, month, day] = date.split("-").map(Number);
-    const parsedDate = new Date(year, month - 1, day);
-    if (
-      Number.isNaN(parsedDate.getTime()) ||
-      parsedDate.getFullYear() !== year ||
-      parsedDate.getMonth() !== month - 1 ||
-      parsedDate.getDate() !== day
-    ) {
+    const parsedDate = new Date(Date.UTC(year, month - 1, day));
+    if (parsedDate.getUTCFullYear() !== year ||
+      parsedDate.getUTCMonth() !== month - 1 ||
+      parsedDate.getUTCDate() !== day) {
       return NextResponse.json({ error: "Please select a valid reservation date." }, { status: 400 });
     }
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    if (parsedDate < today) {
+    const today = businessDate();
+    if (date < today) {
       return NextResponse.json({ error: "Reservation date cannot be in the past." }, { status: 400 });
     }
-    const [hour, minute] = time.split(":").map(Number);
-    if (
-      date === today.toLocaleDateString("en-CA") &&
-      (hour < now.getHours() || (hour === now.getHours() && minute <= now.getMinutes()))
-    ) {
+    if (date === today && time <= businessTime()) {
       return NextResponse.json({ error: "Please select a reservation time that has not passed." }, { status: 400 });
     }
     if (submissionKey.length < 16 || submissionKey.length > 100) {
@@ -119,7 +132,9 @@ export async function POST(request: Request) {
       if (!Number.isInteger(serviceId) || serviceId < 1) {
         return NextResponse.json({ error: "Please select a valid service." }, { status: 400 });
       }
-      if (!(await prisma.service.findUnique({ where: { id: serviceId } }))) {
+      if (!(await prisma.service.findFirst({
+        where: { id: serviceId, archivedAt: null, isAvailable: true },
+      }))) {
         return NextResponse.json({ error: "Please select a valid service." }, { status: 400 });
       }
     }
@@ -228,6 +243,7 @@ function toConfirmation(appointment: {
 function normalizeStatus(status: string) {
   const normalized = status.toUpperCase();
   if (normalized === "APPROVED") return "CONFIRMED";
-  if (normalized === "REJECTED" || normalized === "CANCELLED" || normalized === "COMPLETED") return normalized;
+  if (normalized === "REJECTED") return "CANCELLED";
+  if (["CONFIRMED", "IN_SERVICE", "CANCELLED", "NO_SHOW", "COMPLETED"].includes(normalized)) return normalized;
   return "PENDING";
 }

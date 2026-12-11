@@ -99,7 +99,7 @@ This command:
 - Creates or updates the administrator account from `.env.local`
 - Seeds the initial services and staff data when needed
 
-The setup preserves existing reservations and customer records.
+The SQLite database is stored at `prisma/dev.db`, and booking changes are written directly to this file.
 
 ## Run the system
 
@@ -166,13 +166,7 @@ npm run db:seed
 npm run db:setup
 ```
 
-Stop `npm run dev` before running `db:push`, `db:setup`, or `db:seed`.
-
-The SQLite database is stored at:
-
-```text
-prisma/dev.db
-```
+Stop `npm run dev` before running any database setup or migration command.
 
 ## Build and verify
 

@@ -41,6 +41,7 @@ export async function GET(
 function normalizeStatus(status: string) {
   const normalized = status.toUpperCase();
   if (normalized === "APPROVED") return "CONFIRMED";
-  if (["CONFIRMED", "REJECTED", "CANCELLED", "COMPLETED"].includes(normalized)) return normalized;
+  if (normalized === "REJECTED") return "CANCELLED";
+  if (["CONFIRMED", "IN_SERVICE", "CANCELLED", "NO_SHOW", "COMPLETED"].includes(normalized)) return normalized;
   return "PENDING";
 }

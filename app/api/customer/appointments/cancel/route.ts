@@ -27,6 +27,19 @@ export async function POST(request: Request) {
   await prisma.$transaction([
     prisma.appointment.update({ where: { id: appointment.id }, data: { status: "CANCELLED" } }),
     prisma.reservationSlot.deleteMany({ where: { appointmentId: appointment.id } }),
+    prisma.auditLog.create({
+      data: {
+        entityType: "APPOINTMENT",
+        entityId: appointment.id,
+        appointmentId: appointment.id,
+        actorId: account.id,
+        actorEmail: account.email,
+        action: "STATUS_CHANGED",
+        fromState: appointment.status.toUpperCase(),
+        toState: "CANCELLED",
+        reason: "CUSTOMER_REQUEST",
+      },
+    }),
   ]);
   return NextResponse.redirect(new URL(returnToHome ? "/" : "/dashboard", request.url), { status: 303 });
 }

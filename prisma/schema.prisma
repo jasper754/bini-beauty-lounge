@@ -13,6 +13,7 @@ model Customer {
   phone        String
   email        String?
   accountId    Int?          @unique
+  archivedAt   DateTime?
   appointments Appointment[]
   payments     Payment[]
   account      Account?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
@@ -29,6 +30,7 @@ model Account {
   customer     Customer?
   verificationTokens EmailVerificationToken[]
   googleIdentity GoogleIdentity?
+  auditLogs    AuditLog[]
 }
 
 model Service {
@@ -36,7 +38,10 @@ model Service {
   name         String
   price        Float
   duration     Int
+  isAvailable  Boolean       @default(true)
+  archivedAt   DateTime?
   appointments Appointment[]
+  staffServices StaffService[]
 }
 
 model Staff {
@@ -44,7 +49,12 @@ model Staff {
   name         String
   position     String
   attendance   String        @default("Present")
+  shiftStart   String        @default("09:00")
+  shiftEnd     String        @default("17:00")
+  archivedAt   DateTime?
   appointments Appointment[]
+  attendanceRecords StaffAttendance[]
+  staffServices StaffService[]
 }
 
 model Appointment {
@@ -58,6 +68,7 @@ model Appointment {
   time            String
   status          String   @default("PENDING")
   guests          Int      @default(1)
+  isWalkIn        Boolean  @default(false)
   notes           String?
   tablePreference String?
   submittedAt     DateTime @default(now())
@@ -66,6 +77,8 @@ model Appointment {
   service  Service?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   staff    Staff?           @relation(fields: [staffId], references: [id], onDelete: SetNull)
   slot     ReservationSlot?
+  payment  Payment?
+  auditLogs AuditLog[]
 }
 
 model ReservationSlot {
@@ -79,13 +92,73 @@ model ReservationSlot {
 }
 
 model Payment {
-  id         Int    @id @default(autoincrement())
-  customerId Int
-  amount     Float
-  method     String
-  status     String @default("Pending")
+  id              Int      @id @default(autoincrement())
+  customerId      Int
+  appointmentId   Int?     @unique
+  amount          Float
+  amountReceived  Float    @default(0)
+  method          String
+  referenceNo     String?
+  receiptCode     String?  @unique
+  status          String   @default("UNPAID")
+  complimentary   Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  paidAt          DateTime?
 
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([customerId])
+}
+
+model StaffAttendance {
+  id        Int      @id @default(autoincrement())
+  staffId   Int
+  date      String
+  status    String
+  timeIn    String?
+  timeOut   String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, date])
+  @@index([date, status])
+}
+
+model StaffService {
+  id        Int @id @default(autoincrement())
+  staffId   Int
+  serviceId Int
+
+  staff   Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([staffId, serviceId])
+  @@index([serviceId])
+}
+
+model AuditLog {
+  id           Int      @id @default(autoincrement())
+  entityType   String
+  entityId     Int
+  appointmentId Int?
+  actorId      Int?
+  actorEmail   String
+  action       String
+  fromState    String?
+  toState      String?
+  reason       String?
+  note         String?
+  createdAt    DateTime @default(now())
+
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  actor       Account?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([appointmentId, createdAt])
 }
 
 model EmailVerificationToken {
