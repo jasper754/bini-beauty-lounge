@@ -321,7 +321,7 @@ export default function AdminDashboardContent() {
   );
 
   const cardClass =
-    "rounded-2xl border border-[#1d2a3a] bg-[#111a27] p-6 shadow-[0_18px_45px_rgba(0,0,0,.18)]";
+    "rounded-2xl border border-[#1d2a3a] bg-[#111a27] p-4 shadow-[0_18px_45px_rgba(0,0,0,.18)] sm:p-6";
 
   const statusClass = (status: string) => {
     if (status === "COMPLETED" || status === "CONFIRMED" || status === "Paid" || status === "Present")
@@ -338,36 +338,61 @@ export default function AdminDashboardContent() {
     rows: React.ReactNode[][]
   ) {
     return (
-      <div className="overflow-x-auto rounded-xl border border-[#263449] bg-[#111a27]">
-        <table className="w-full text-left text-sm text-[#dfe5ec]">
-          <thead>
-            <tr className="border-b border-[#263449] bg-[#151f2d] text-[#8994a4]">
-              {headers.map((header) => (
-                <th key={header} className="whitespace-nowrap px-4 py-4 text-[11px] font-semibold tracking-[0.08em] uppercase">
-                  {header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length ? rows.map((row, index) => (
-              <tr key={index} className="border-b border-[#263449] transition hover:bg-[#c9a64e]/[0.04]">
-                {row.map((cell, i) => (
-                  <td key={i} className="whitespace-nowrap px-4 py-4">
-                    {cell}
-                  </td>
+      <>
+        <div className="space-y-3 xl:hidden">
+          {rows.length ? rows.map((row, index) => (
+            <article key={`record-card-${index}`} className="rounded-xl border border-[#263449] bg-[#111a27] p-4">
+              <dl className="divide-y divide-[#263449]">
+                {row.map((cell, cellIndex) => (
+                  <div key={`${index}-${cellIndex}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                    <dt className="w-24 shrink-0 pt-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8994a4]">
+                      {headers[cellIndex]}
+                    </dt>
+                    <dd className="m-0 min-w-0 flex-1 break-words text-xs text-[#dfe5ec]">
+                      {cell}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </article>
+          )) : (
+            <p className="rounded-xl border border-[#263449] bg-[#111a27] px-4 py-10 text-center text-sm text-gray-400">
+              No records found.
+            </p>
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-xl border border-[#263449] bg-[#111a27] xl:block">
+          <table className="w-full min-w-max text-left text-sm text-[#dfe5ec]">
+            <thead>
+              <tr className="border-b border-[#263449] bg-[#151f2d] text-[#8994a4]">
+                {headers.map((header) => (
+                  <th key={header} className="whitespace-nowrap px-4 py-4 text-[11px] font-semibold tracking-[0.08em] uppercase">
+                    {header}
+                  </th>
                 ))}
               </tr>
-            )) : (
-              <tr>
-                <td colSpan={headers.length} className="py-10 text-center text-gray-400">
-                  No records found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.length ? rows.map((row, index) => (
+                <tr key={index} className="border-b border-[#263449] transition hover:bg-[#c9a64e]/[0.04]">
+                  {row.map((cell, i) => (
+                    <td key={i} className="whitespace-nowrap px-4 py-4">
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              )) : (
+                <tr>
+                  <td colSpan={headers.length} className="py-10 text-center text-gray-400">
+                    No records found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </>
     );
   }
 
@@ -403,29 +428,29 @@ export default function AdminDashboardContent() {
                 a.notes || "—",
                 a.submittedAt ? new Date(a.submittedAt).toLocaleString() : "—",
                 <span key={`reservation-status-${a.id}`} className={`rounded-full px-3 py-1 text-xs ${statusClass(a.status)}`}>{a.status}</span>,
-                <div key={`reservation-actions-${a.id}`} className="flex min-w-24 flex-wrap gap-2">
+                <div key={`reservation-actions-${a.id}`} className="flex min-w-24 flex-wrap gap-1">
                   {a.status === "PENDING" && (
                     <>
-                      <button key="confirm" onClick={() => updateAppointmentStatus(a.id, "CONFIRMED")} className="text-green-600" title="Confirm reservation">
+                      <button key="confirm" onClick={() => updateAppointmentStatus(a.id, "CONFIRMED")} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-green-400 transition hover:bg-green-500/10" title="Confirm reservation" aria-label="Confirm reservation">
                         <CheckCircle size={18} />
                       </button>
-                      <button key="reject" onClick={() => updateAppointmentStatus(a.id, "REJECTED")} className="text-red-500" title="Reject reservation">
+                      <button key="reject" onClick={() => updateAppointmentStatus(a.id, "REJECTED")} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-red-400 transition hover:bg-red-500/10" title="Reject reservation" aria-label="Reject reservation">
                         <X size={18} />
                       </button>
                     </>
                   )}
                   {a.status === "CONFIRMED" && (
                     <>
-                    <button key="cancel" onClick={() => updateAppointmentStatus(a.id, "CANCELLED")} className="text-orange-400" title="Cancel reservation">
+                    <button key="cancel" onClick={() => updateAppointmentStatus(a.id, "CANCELLED")} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-orange-300 transition hover:bg-orange-500/10" title="Cancel reservation" aria-label="Cancel reservation">
                       <X size={18} />
                     </button>
-                    <button key="complete" onClick={() => completeAppointment(a)} className="text-green-600" title="Mark completed">
+                    <button key="complete" onClick={() => completeAppointment(a)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-green-400 transition hover:bg-green-500/10" title="Mark completed" aria-label="Mark appointment completed">
                       <CheckCircle size={18} />
                     </button>
                     </>
                   )}
                   {a.status === "PENDING" || a.status === "CONFIRMED" ? (
-                    <button key="edit" onClick={() => editReservation(a)} className="text-[#d0b442]" title="Edit reservation details">
+                    <button key="edit" onClick={() => editReservation(a)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#d0b442] transition hover:bg-[#c9a64e]/10" title="Edit reservation details" aria-label="Edit reservation details">
                       <Pencil size={18} />
                     </button>
                   ) : null}
@@ -448,7 +473,7 @@ export default function AdminDashboardContent() {
                 c.phone,
                 c.registeredAt ? new Date(c.registeredAt).toLocaleDateString() : "—",
                 c.accountStatus || "No account",
-                <button key={`remove-customer-${c.id}`} onClick={() => removeItem(c.id, "customer")} className="text-red-500"><Trash2 size={18} /></button>,
+                <button key={`remove-customer-${c.id}`} onClick={() => removeItem(c.id, "customer")} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-red-400 transition hover:bg-red-500/10" title="Delete customer" aria-label={`Delete ${c.name}`}><Trash2 size={18} /></button>,
               ])
             )}
           </>
@@ -465,7 +490,7 @@ export default function AdminDashboardContent() {
                 s.name,
                 `₱${s.price.toLocaleString("en-PH")}`,
                 `${s.duration} minutes`,
-                <button key={`remove-service-${s.id}`} onClick={() => removeItem(s.id, "service")} className="text-red-500"><Trash2 size={18} /></button>,
+                <button key={`remove-service-${s.id}`} onClick={() => removeItem(s.id, "service")} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-red-400 transition hover:bg-red-500/10" title="Delete service" aria-label={`Delete ${s.name}`}><Trash2 size={18} /></button>,
               ])
             )}
           </>
@@ -482,7 +507,7 @@ export default function AdminDashboardContent() {
                 s.name,
                 s.position,
                 <span key={`staff-attendance-${s.id}`} className={`rounded-full px-3 py-1 text-xs ${statusClass(s.attendance)}`}>{s.attendance}</span>,
-                <select key={`staff-update-${s.id}`} value={s.attendance} onChange={(e) => updateAttendance(s.id, e.target.value)} className="rounded-lg border p-2">
+                <select key={`staff-update-${s.id}`} value={s.attendance} onChange={(e) => updateAttendance(s.id, e.target.value)} className="min-h-10 rounded-lg border border-[#263449] bg-[#111a27] px-3 text-xs text-white">
                   <option>Present</option>
                   <option>Absent</option>
                   <option>Leave</option>
@@ -505,7 +530,7 @@ export default function AdminDashboardContent() {
                 p.method,
                 <span key={`payment-status-${p.id}`} className={`rounded-full px-3 py-1 text-xs ${statusClass(p.status)}`}>{p.status}</span>,
                 p.status === "Pending" ? (
-                  <button key={`payment-update-${p.id}`} onClick={() => updatePayment(p.id)} className="text-green-600" title="Mark as paid"><CheckCircle size={19} /></button>
+                  <button key={`payment-update-${p.id}`} onClick={() => updatePayment(p.id)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-green-400 transition hover:bg-green-500/10" title="Mark as paid" aria-label={`Mark payment ${p.id} as paid`}><CheckCircle size={19} /></button>
                 ) : "Paid",
               ])
             )}
@@ -533,7 +558,7 @@ export default function AdminDashboardContent() {
                     <stat.icon size={21} />
                   </div>
                   <p className="text-[11px] font-semibold tracking-[0.12em] text-[#8994a4] uppercase">{stat.title}</p>
-                  <h3 className="mt-2 font-serif text-3xl font-normal text-white">{stat.value}</h3>
+                  <h3 className="mt-2 break-words font-serif text-2xl font-normal text-white sm:text-3xl">{stat.value}</h3>
                 </div>
               ))}
             </div>
@@ -545,11 +570,11 @@ export default function AdminDashboardContent() {
                 </h3>
                 {todayAppointments.length ? todayAppointments.map((a) => (
                   <div key={a.id} className="flex items-center justify-between gap-3 border-b border-[#263449] py-4">
-                    <div>
-                      <p className="font-semibold text-white">{a.customer}</p>
-                      <p className="mt-1 text-sm text-[#8994a4]">{a.service} · {a.time}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-semibold text-white">{a.customer}</p>
+                      <p className="mt-1 break-words text-sm text-[#8994a4]">{a.service} · {a.time}</p>
                     </div>
-                    <span className={`rounded-full px-3 py-1 text-xs ${statusClass(a.status)}`}>{a.status}</span>
+                    <span className={`shrink-0 rounded-full px-3 py-1 text-xs ${statusClass(a.status)}`}>{a.status}</span>
                   </div>
                 )) : <p className="py-8 text-center text-[#8994a4]">No appointments today.</p>}
               </div>
@@ -560,11 +585,11 @@ export default function AdminDashboardContent() {
                 </h3>
                 {payments.slice(-5).reverse().map((p) => (
                   <div key={p.id} className="flex items-center justify-between gap-3 border-b border-[#263449] py-4">
-                    <div>
-                      <p className="font-semibold text-white">{p.customer}</p>
-                      <p className="mt-1 text-sm text-[#8994a4]">{p.method} · {p.status}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words font-semibold text-white">{p.customer}</p>
+                      <p className="mt-1 break-words text-sm text-[#8994a4]">{p.method} · {p.status}</p>
                     </div>
-                    <span className="font-serif text-lg font-bold text-[#d6b85e]">₱{p.amount.toLocaleString("en-PH")}</span>
+                    <span className="shrink-0 font-serif text-lg font-bold text-[#d6b85e]">₱{p.amount.toLocaleString("en-PH")}</span>
                   </div>
                 ))}
               </div>
@@ -575,48 +600,53 @@ export default function AdminDashboardContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0d1520] text-[#eef1f5]">
+    <div className="min-h-screen min-w-0 overflow-x-hidden bg-[#0d1520] text-[#eef1f5]">
 
       {mobileMenu && (
-        <div className="fixed inset-0 z-50 bg-black/60 md:hidden" onClick={() => setMobileMenu(false)}>
-          <aside className="h-full w-72 border-r border-[#263449] bg-[#101924] p-6" onClick={(e) => e.stopPropagation()}>
-            <button className="mb-8 text-[#c9a64e]" onClick={() => setMobileMenu(false)}><X /></button>
-            <Sidebar navigation={navigation} active={active} setActive={setActive} />
+        <div className="fixed inset-0 z-50 bg-black/60 md:hidden" role="dialog" aria-modal="true" aria-label="Admin navigation" onClick={() => setMobileMenu(false)}>
+          <aside className="h-full w-72 max-w-[85vw] overflow-y-auto border-r border-[#263449] bg-[#101924] p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
+            <button className="mb-6 inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#c9a64e] hover:bg-white/5" onClick={() => setMobileMenu(false)} aria-label="Close admin navigation"><X /></button>
+            <Sidebar navigation={navigation} active={active} setActive={(name) => {
+              setActive(name);
+              setMobileMenu(false);
+            }} />
           </aside>
         </div>
       )}
 
-      <aside className="fixed left-0 top-0 hidden h-screen w-64 flex-col border-r border-[#263449] bg-[#101924] p-6 md:flex">
+      <aside className="fixed left-0 top-0 hidden h-screen w-64 flex-col overflow-y-auto border-r border-[#263449] bg-[#101924] p-6 md:flex">
         <Brand />
         <Sidebar navigation={navigation} active={active} setActive={setActive} />
         <div className="mt-auto border-t border-[#263449] pt-5 text-xs text-[#6e7a8b]">BINI Beauty Lounge © 2026</div>
       </aside>
 
-      <main className="min-h-screen p-5 md:ml-64 md:p-10">
-        <header className="mb-8 flex items-center justify-between gap-4">
-          <button className="text-[#c9a64e] md:hidden" onClick={() => setMobileMenu(true)}><Menu /></button>
+      <main className="min-h-screen min-w-0 p-4 sm:p-6 md:ml-64 lg:p-10">
+        <header className="mb-6 flex items-center justify-between gap-3 sm:mb-8 sm:gap-4">
+          <button className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#c9a64e] transition hover:bg-white/5 md:hidden" onClick={() => setMobileMenu(true)} aria-label="Open admin navigation" aria-expanded={mobileMenu}>
+            <Menu />
+          </button>
           <div className="hidden sm:block">
             <p className="text-[11px] font-semibold tracking-[0.18em] text-[#7f8998] uppercase">BINI Beauty Lounge / Management</p>
           </div>
-          <div className="ml-auto flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#c9a64e] bg-[#c9a64e]/10 font-serif font-bold text-[#d6b85e]">A</div>
+          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#c9a64e] bg-[#c9a64e]/10 font-serif font-bold text-[#d6b85e]">A</div>
             <div>
               <p className="text-sm font-bold text-white">Administrator</p>
               <p className="text-xs text-[#7f8998]">System Admin</p>
             </div>
-            <button type="button" onClick={handleLogout} title="Sign out" className="ml-2 text-[#8994a4] transition hover:text-red-300">
+            <button type="button" onClick={handleLogout} title="Sign out" aria-label="Sign out" className="ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#8994a4] transition hover:bg-red-500/10 hover:text-red-300 sm:ml-2">
               <LogOut size={18} />
             </button>
           </div>
         </header>
 
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 rounded-lg border border-[#263449] bg-[#111a27] px-4 py-3 sm:w-80">
-            <Search size={18} className="text-[#7f8998]" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={active === "Appointments" ? "Search by customer or reservation ID..." : "Search records..."} className="w-full bg-transparent text-sm text-white outline-none placeholder:text-[#69758a]" />
+          <div className="flex w-full min-w-0 items-center gap-2 rounded-lg border border-[#263449] bg-[#111a27] px-3 py-3 sm:w-80 sm:px-4">
+            <Search size={18} className="shrink-0 text-[#7f8998]" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={active === "Appointments" ? "Search by customer or reservation ID..." : "Search records..."} className="min-w-0 w-full bg-transparent text-sm text-white outline-none placeholder:text-[#69758a]" />
           </div>
           {active === "Dashboard" && (
-            <span className="text-sm text-[#9aa5b5]">{currentDate}</span>
+            <span className="max-w-full break-words text-sm text-[#9aa5b5]">{currentDate}</span>
           )}
         </div>
         {databaseError && (
@@ -625,7 +655,7 @@ export default function AdminDashboardContent() {
           </p>
         )}
 
-        <section className="min-h-[500px]">
+        <section className="min-h-[320px] md:min-h-[500px]">
           {renderContent()}
         </section>
       </main>
@@ -659,7 +689,9 @@ function Sidebar({
         return (
           <button
             key={item.name}
+            type="button"
             onClick={() => setActive(item.name)}
+            aria-current={active === item.name ? "page" : undefined}
             className={`flex w-full items-center gap-3 border-l-2 px-4 py-3 text-left text-sm font-semibold transition ${
               active === item.name
                 ? "border-[#c9a64e] bg-[#c9a64e]/10 text-[#d6b85e]"
