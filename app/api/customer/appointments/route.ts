@@ -13,7 +13,13 @@ export async function GET() {
       select: {
         name: true,
         appointments: {
-          include: { service: { select: { name: true } } },
+          include: {
+            service: { select: { name: true } },
+            appointmentServices: {
+              include: { service: { select: { name: true } } },
+              orderBy: { position: "asc" },
+            },
+          },
           orderBy: [{ date: "asc" }, { time: "asc" }],
         },
       },
@@ -25,7 +31,9 @@ export async function GET() {
       appointments: customer.appointments.map((appointment) => ({
         id: appointment.id,
         reservationCode: appointment.reservationCode,
-        serviceName: appointment.service?.name ?? null,
+        serviceName: appointment.appointmentServices.length
+          ? appointment.appointmentServices.map((item) => item.service.name).join(" + ")
+          : appointment.service?.name ?? null,
         date: appointment.date,
         time: appointment.time,
         status: appointment.status,

@@ -11,6 +11,7 @@
     "db:push": "prisma db push",
     "db:seed": "node prisma/seed.js",
     "db:setup": "npm run db:push && npm run db:backfill-reservations && npm run db:seed",
+    "db:seed-services": "node prisma/seed.js --services-only",
     "db:backfill-reservations": "node prisma/backfill-reservations.js",
     "db:cleanup-payments": "node prisma/cleanup-linked-payments.js"
   },

@@ -2,13 +2,15 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3 } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, ChevronDown, Clock3, Plus, X } from "lucide-react";
 
 type Service = {
   id: number;
   name: string;
+  category: string;
   price: number;
   duration: number;
+  isAvailable: boolean;
 };
 
 type Confirmation = {
@@ -27,6 +29,178 @@ type Confirmation = {
   status: string;
 };
 
+type ServiceChoice = {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  duration: number;
+  isAvailable: boolean;
+};
+
+function AppointmentServicePicker({
+  index,
+  value,
+  services,
+  selectedServiceIds,
+  onChange,
+}: {
+  index: number;
+  value: string;
+  services: Service[];
+  selectedServiceIds: string[];
+  onChange: (value: string) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [highlightedChoiceId, setHighlightedChoiceId] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const selectedService = services.find((service) => String(service.id) === value);
+  const searchTerm = query.trim().toLowerCase();
+  const choices: ServiceChoice[] = [
+    ...(index === 0 && "general appointment".includes(searchTerm)
+      ? [{ id: "", name: "General appointment", category: "", price: 0, duration: 0, isAvailable: true }]
+      : []),
+    ...services
+      .filter((service) => !selectedServiceIds.some(
+        (id, itemIndex) => itemIndex !== index && id === String(service.id),
+      ))
+      .filter((service) => `${service.name} ${service.category}`.toLowerCase().includes(searchTerm))
+      .map((service) => ({
+        id: String(service.id),
+        name: service.name,
+        category: service.category,
+        price: service.price,
+        duration: service.duration,
+        isAvailable: service.isAvailable,
+      })),
+  ];
+  const availableChoices = choices.filter((choice) => choice.isAvailable);
+  const highlightedChoice =
+    availableChoices.find((choice) => choice.id === highlightedChoiceId) ?? availableChoices[0];
+  const listId = `appointment-service-options-${index}`;
+
+  function closePicker() {
+    setIsOpen(false);
+    setQuery("");
+    setHighlightedChoiceId("");
+  }
+
+  function chooseService(serviceId: string) {
+    onChange(serviceId);
+    closePicker();
+  }
+
+  function moveHighlight(direction: number) {
+    if (!availableChoices.length) return;
+    const currentIndex = availableChoices.findIndex((choice) => choice.id === highlightedChoice?.id);
+    const nextIndex = currentIndex < 0
+      ? direction > 0 ? 0 : availableChoices.length - 1
+      : (currentIndex + direction + availableChoices.length) % availableChoices.length;
+    setHighlightedChoiceId(availableChoices[nextIndex].id);
+  }
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      <div className="relative">
+        <input
+          ref={inputRef}
+          id={`appointment-service-${index}`}
+          role="combobox"
+          aria-label={`Appointment service ${index + 1}`}
+          aria-describedby="service-search-hint"
+          aria-autocomplete="list"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listId : undefined}
+          aria-activedescendant={
+            isOpen && highlightedChoice
+              ? `${listId}-option-${highlightedChoice.id || "general"}`
+              : undefined
+          }
+          value={isOpen ? query : selectedService?.name ?? ""}
+          placeholder={index === 0 ? "General appointment or choose a service" : "Select another service"}
+          autoComplete="off"
+          onFocus={() => {
+            setIsOpen(true);
+            setQuery("");
+          }}
+          onClick={() => {
+            if (!isOpen) {
+              setIsOpen(true);
+              setQuery("");
+            }
+          }}
+          onBlur={closePicker}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setHighlightedChoiceId("");
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              if (!isOpen) setIsOpen(true);
+              moveHighlight(event.key === "ArrowDown" ? 1 : -1);
+            } else if (event.key === "Enter" && isOpen && highlightedChoice) {
+              event.preventDefault();
+              chooseService(highlightedChoice.id);
+            } else if (event.key === "Escape" && isOpen) {
+              event.preventDefault();
+              closePicker();
+              inputRef.current?.blur();
+            }
+          }}
+          className="w-full rounded-none border border-[#b9a24c]/35 bg-[#171715] px-4 py-3 pr-10 text-[14px] font-normal text-[#f2eee4] outline-none transition placeholder:text-[14px] placeholder:text-[#77746b] focus:border-[#d0b442]"
+        />
+        <ChevronDown
+          aria-hidden="true"
+          size={15}
+          className={`pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#d0b442] transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </div>
+      {isOpen && (
+        <div
+          id={listId}
+          role="listbox"
+          aria-label={`Appointment service options ${index + 1}`}
+          className="absolute left-0 right-0 top-full z-30 max-h-60 overflow-y-auto border border-[#b9a24c]/35 bg-[#171715] shadow-xl"
+        >
+          {choices.length ? choices.map((choice) => {
+            const optionId = `${listId}-option-${choice.id || "general"}`;
+            return (
+              <button
+                key={choice.id || "general"}
+                id={optionId}
+                type="button"
+                role="option"
+                aria-selected={choice.id === value}
+                disabled={!choice.isAvailable}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => {
+                  if (choice.isAvailable) setHighlightedChoiceId(choice.id);
+                }}
+                onClick={() => chooseService(choice.id)}
+                className={`block w-full px-4 py-3 text-left text-[14px] font-normal ${
+                  choice.id === highlightedChoice?.id ? "bg-white/10 text-[#d0b442]" : "text-[#f2eee4]"
+                } disabled:cursor-not-allowed disabled:text-[#77746b]`}
+              >
+                <span>{choice.name}</span>
+                {choice.category && (
+                  <span className="ml-2 text-sm text-[#9b9686]">
+                    {choice.category} · {choice.duration} min · ₱{choice.price.toLocaleString("en-PH")}
+                    {!choice.isAvailable && " · Unavailable"}
+                  </span>
+                )}
+              </button>
+            );
+          }) : (
+            <p role="status" className="px-4 py-3 text-sm text-[#9b9686]">No matching services.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function BookingPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [availableTimes, setAvailableTimes] = useState<string[]>([]);
@@ -36,18 +210,13 @@ export default function BookingPage() {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [guests, setGuests] = useState("1");
-  const [serviceId, setServiceId] = useState("");
+  const [serviceIds, setServiceIds] = useState([""]);
   const [tablePreference, setTablePreference] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [today, setToday] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [lookupCode, setLookupCode] = useState("");
-  const [lookupEmail, setLookupEmail] = useState("");
-  const [lookupResult, setLookupResult] = useState<Confirmation | null>(null);
-  const [lookupError, setLookupError] = useState("");
-  const [lookingUp, setLookingUp] = useState(false);
   const submissionKey = useRef("");
 
   useEffect(() => {
@@ -91,23 +260,6 @@ export default function BookingPage() {
     return () => window.clearInterval(interval);
   }, [confirmation?.reservationId, confirmation?.email]);
 
-  useEffect(() => {
-    if (!lookupResult?.reservationId || !lookupResult.email) return;
-    const refreshStatus = async () => {
-      try {
-        const response = await fetch(
-          `/api/bookings/${encodeURIComponent(lookupResult.reservationId)}?email=${encodeURIComponent(lookupResult.email!)}`,
-          { cache: "no-store" }
-        );
-        if (response.ok) setLookupResult(await response.json());
-      } catch {
-        // Keep the last successfully loaded reservation status visible.
-      }
-    };
-    const interval = window.setInterval(refreshStatus, 10000);
-    return () => window.clearInterval(interval);
-  }, [lookupResult?.reservationId, lookupResult?.email]);
-
   async function submitBooking(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -135,7 +287,7 @@ export default function BookingPage() {
           date,
           time,
           guests: Number(guests),
-          serviceId,
+          serviceIds: serviceIds.filter(Boolean).map(Number),
           tablePreference,
           notes,
           submissionKey: submissionKey.current,
@@ -158,35 +310,14 @@ export default function BookingPage() {
     }
   }
 
-  async function lookupReservation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setLookupError("");
-    setLookupResult(null);
-    if (!lookupCode.trim() || !lookupEmail.trim()) {
-      setLookupError("Enter your reservation ID and email address.");
-      return;
-    }
-    setLookingUp(true);
-    try {
-      const response = await fetch(
-        `/api/bookings/${encodeURIComponent(lookupCode.trim())}?email=${encodeURIComponent(lookupEmail.trim())}`,
-        { cache: "no-store" }
-      );
-      const data = await response.json();
-      if (!response.ok) {
-        setLookupError(data.error || "We could not find that reservation.");
-        return;
-      }
-      setLookupResult(data);
-    } catch {
-      setLookupError("We could not retrieve your reservation. Please try again.");
-    } finally {
-      setLookingUp(false);
-    }
-  }
-
   const fieldClass =
-    "mt-2 w-full rounded-none border border-[#b9a24c]/35 bg-[#171715] px-4 py-3 text-sm text-[#f2eee4] outline-none transition placeholder:text-[#77746b] focus:border-[#d0b442]";
+    "mt-2 w-full rounded-none border border-[#b9a24c]/35 bg-[#171715] px-4 py-3 text-sm font-normal text-[#f2eee4] outline-none transition placeholder:text-[#77746b] focus:border-[#d0b442]";
+  const selectedServices = serviceIds.flatMap((id) => {
+    const service = services.find((item) => item.id === Number(id));
+    return service ? [service] : [];
+  });
+  const selectedServiceTotal = selectedServices.reduce((total, service) => total + service.price, 0);
+  const availableServiceCount = services.filter((service) => service.isAvailable).length;
 
   if (confirmation) {
     return (
@@ -280,13 +411,48 @@ export default function BookingPage() {
                 {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count}</option>)}
               </select>
             </label>
-            <label className="text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5] sm:col-span-2">
-              APPOINTMENT TYPE / SERVICE
-              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} className={fieldClass}>
-                <option value="">General appointment</option>
-                {services.map((service) => <option key={service.id} value={service.id}>{service.name} - ₱{service.price.toLocaleString("en-PH")}</option>)}
-              </select>
-            </label>
+            <div className="sm:col-span-2">
+              <label htmlFor="appointment-service-0" className="block text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5]">
+                APPOINTMENT TYPE / SERVICE
+              </label>
+              <p id="service-search-hint" className="mt-1 text-[10px] text-[#9b9686]">
+                Type in the dropdown to search. Unavailable services can&apos;t be booked.
+              </p>
+              <div className="mt-2 grid gap-3">
+                {serviceIds.map((selectedServiceId, index) => (
+                  <div key={index} className="flex items-start gap-2">
+                    <AppointmentServicePicker
+                      index={index}
+                      value={selectedServiceId}
+                      services={services}
+                      selectedServiceIds={serviceIds}
+                      onChange={(value) => {
+                        setServiceIds((current) => current.map((id, itemIndex) => itemIndex === index ? value : id));
+                      }}
+                    />
+                    {index > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setServiceIds((current) => current.filter((_, itemIndex) => itemIndex !== index))}
+                        aria-label={`Remove service ${index + 1}`}
+                        className="mt-2 inline-flex h-10 w-10 shrink-0 items-center justify-center border border-[#b9a24c]/35 text-[#c7c1af] hover:text-[#d0b442]"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {selectedServices.length > 0 && serviceIds.length < availableServiceCount && (
+                <button
+                  type="button"
+                  onClick={() => setServiceIds((current) => [...current, ""])}
+                  className="mt-3 inline-flex min-h-9 items-center gap-2 text-[9px] font-semibold tracking-[0.12em] text-[#d0b442] hover:text-[#eddb8a]"
+                >
+                  <Plus size={13} /> ADD ANOTHER SERVICE
+                </button>
+              )}
+            </div>
             <label className="text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5] sm:col-span-2">
               TABLE PREFERENCE
               <select value={tablePreference} onChange={(event) => setTablePreference(event.target.value)} className={fieldClass}>
@@ -307,6 +473,25 @@ export default function BookingPage() {
               <p className="flex items-center gap-3"><CalendarDays size={15} className="text-[#d0b442]" /> {date || "Date not selected"}</p>
               <p className="flex items-center gap-3"><Clock3 size={15} className="text-[#d0b442]" /> {time || "Time not selected"}</p>
               <p>{guests} {guests === "1" ? "guest" : "guests"}</p>
+              <div className="border-t border-[#b9a24c]/20 pt-4">
+                <p className="mb-2 text-[9px] font-semibold tracking-[0.12em] text-[#d0b442]">SELECTED SERVICES</p>
+                {selectedServices.length ? (
+                  <ul className="space-y-2">
+                    {selectedServices.map((service) => (
+                      <li key={service.id} className="flex justify-between gap-3">
+                        <span>{service.name}</span>
+                        <span>₱{service.price.toLocaleString("en-PH")}</span>
+                      </li>
+                    ))}
+                    <li className="flex justify-between gap-3 border-t border-[#b9a24c]/20 pt-2 font-semibold text-[#f2eee4]">
+                      <span>ESTIMATED TOTAL</span>
+                      <span>₱{selectedServiceTotal.toLocaleString("en-PH")}</span>
+                    </li>
+                  </ul>
+                ) : (
+                  <p>General appointment</p>
+                )}
+              </div>
             </div>
             {error && <p role="alert" className="mt-5 border border-red-400/30 bg-red-400/10 px-3 py-3 text-xs leading-5 text-red-200">{error}</p>}
             <button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full bg-[#d0b442] px-5 text-[9px] font-bold tracking-[0.16em] text-[#171715] transition hover:bg-[#e1c85b] disabled:cursor-not-allowed disabled:opacity-60">
@@ -315,24 +500,6 @@ export default function BookingPage() {
           </aside>
         </form>
 
-        <section className="mt-12 border-t border-[#b9a24c]/25 pt-8">
-          <h2 className="font-serif text-2xl">Check your reservation</h2>
-          <p className="mt-2 text-xs text-[#9b9686]">Use the reservation ID from your confirmation and the email used to book. Status refreshes every 10 seconds.</p>
-          <form onSubmit={lookupReservation} className="mt-5 grid gap-4 sm:grid-cols-3">
-            <input value={lookupCode} onChange={(event) => setLookupCode(event.target.value)} placeholder="BINI-YYYY-0001" aria-label="Reservation ID" className={fieldClass} />
-            <input type="email" value={lookupEmail} onChange={(event) => setLookupEmail(event.target.value)} placeholder="Booking email" aria-label="Booking email" className={fieldClass} />
-            <button type="submit" disabled={lookingUp} className="min-h-11 bg-[#d0b442] px-5 text-[9px] font-bold tracking-[0.16em] text-[#171715] disabled:opacity-60">
-              {lookingUp ? "CHECKING..." : "CHECK STATUS"}
-            </button>
-          </form>
-          {lookupError && <p role="alert" className="mt-4 text-xs text-red-300">{lookupError}</p>}
-          {lookupResult && (
-            <div className="mt-5 border border-[#b9a24c]/30 bg-[#171715] p-5 text-sm">
-              <p className="font-semibold text-[#d0b442]">{lookupResult.reservationId} · {lookupResult.status}</p>
-              <p className="mt-2 text-[#c7c1af]">{lookupResult.fullName} · {lookupResult.date} at {lookupResult.time} · {lookupResult.guests} guests</p>
-            </div>
-          )}
-        </section>
       </section>
     </main>
   );

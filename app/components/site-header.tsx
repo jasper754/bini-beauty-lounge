@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Menu, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
 
 export default function SiteHeader({
   onVisibilityChange,
@@ -14,7 +13,6 @@ export default function SiteHeader({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
   const [role, setRole] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +42,11 @@ export default function SiteHeader({
   }, [onVisibilityChange, pathname]);
 
   const navItems = [
-    { label: "HOME", href: "/", active: pathname === "/" },
+    {
+      label: "HOME",
+      href: role === "admin" ? "/admin/dashboard" : "/",
+      active: role === "admin" ? pathname.startsWith("/admin/dashboard") : pathname === "/",
+    },
     { label: "ABOUT", href: "/about", active: pathname === "/about" },
     { label: "SERVICES", href: "/services", active: pathname === "/services" },
     { label: "CONTACT", href: "/contact", active: pathname === "/contact" },
@@ -91,38 +93,23 @@ export default function SiteHeader({
           <Link
             key={item.label}
             aria-current={item.active ? "page" : undefined}
-            className={`relative py-2 transition duration-300 hover:-translate-y-0.5 hover:text-[#d0b442] active:scale-95 after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-center after:scale-x-0 after:bg-[#d0b442] after:transition-transform after:duration-300 hover:after:scale-x-100 ${item.active ? "text-[#d0b442]" : ""}`}
+            className={`relative py-2 transition duration-300 hover:-translate-y-0.5 hover:text-[#d0b442] active:scale-95 after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-center after:scale-x-0 after:bg-[#d0b442] after:transition-transform after:duration-200 after:ease-out hover:after:scale-x-100 ${item.active ? "text-[#d0b442] after:scale-x-100" : ""}`}
             href={item.href}
             scroll={false}
           >
             {item.label}
-            {item.active && (
-              <motion.span
-                aria-hidden="true"
-                layoutId="site-nav-underline"
-                transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
-                className="absolute -bottom-[9px] left-0 h-px w-full bg-[#d0b442]"
-              />
-            )}
           </Link>
         ))}
       </nav>
 
       <div className="flex items-center gap-3">
-        <div className="hidden items-center gap-3 sm:flex">
-          {role === "admin" ? (
-            <Link href="/admin/dashboard" scroll={false} className="text-[9px] font-semibold tracking-[0.14em] text-[#b9b4a5] transition duration-300 hover:-translate-y-0.5 hover:text-[#d0b442] active:scale-95">ADMIN DASHBOARD</Link>
-          ) : null}
-        </div>
         <details className="relative">
           <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border border-[#b9a24c]/50 text-[#d0b442] transition duration-300 hover:border-[#d0b442] hover:bg-[#171715] active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d0b442]" aria-label="Open account menu">
             <UserRound size={18} />
           </summary>
           <nav className="absolute right-0 top-12 z-40 grid min-w-40 gap-4 border border-[#b9a24c]/40 bg-[#171715] p-5 text-[10px] tracking-[0.12em] text-[#c7c1af] shadow-xl">
-            {role === "customer" ? (
+            {role === "customer" && (
               <Link href="/dashboard/settings" scroll={false} className="transition duration-300 hover:translate-x-1 hover:text-[#d0b442]">SETTINGS</Link>
-            ) : (
-              <Link href="/admin/dashboard" scroll={false} className="transition duration-300 hover:translate-x-1 hover:text-[#d0b442]">ADMIN DASHBOARD</Link>
             )}
             <button type="button" onClick={handleLogout} className="text-left transition duration-300 hover:translate-x-1 hover:text-[#d0b442]">LOG OUT</button>
           </nav>
@@ -143,9 +130,6 @@ export default function SiteHeader({
                 {item.label}
               </Link>
             ))}
-            {role === "admin" ? (
-              <Link href="/admin/dashboard" scroll={false} className="text-[#d0b442] transition duration-300 hover:translate-x-1">ADMIN DASHBOARD</Link>
-            ) : null}
           </nav>
         </details>
       </div>

@@ -11,6 +11,7 @@ export type AffectedAppointment = {
   customer: string;
   service: string;
   serviceId: number | null;
+  serviceIds?: number[];
   date: string;
   time: string;
   status: string;
@@ -130,13 +131,16 @@ export default function AttendanceWarningDialog({
         <ul className="mt-6 divide-y divide-[#c9a227]/10">
           {appointments.map((appointment) => {
             const resolvedItem = resolved.includes(appointment.id);
+              const requiredServiceIds = appointment.serviceIds?.length
+                ? appointment.serviceIds
+                : appointment.serviceId ? [appointment.serviceId] : [];
             const itemStaff = staff.filter((member) =>
               member.id !== staffMember.id &&
               !member.archivedAt &&
               (appointment.date !== today || member.attendance === "Present") &&
               appointment.time >= member.shiftStart &&
               appointment.time < member.shiftEnd &&
-              (!member.serviceIds.length || member.serviceIds.includes(appointment.serviceId ?? -1))
+              (!member.serviceIds.length || requiredServiceIds.every((serviceId) => member.serviceIds.includes(serviceId)))
             );
             const schedule = schedules[appointment.id] ?? { date: "", time: "" };
             return (

@@ -17,7 +17,6 @@ import {
   Clock,
   TrendingUp,
   PhilippinePeso,
-  LogOut,
   ArrowUpRight,
   type LucideIcon,
 } from "lucide-react";
@@ -80,7 +79,7 @@ export default function AdminDashboardContent() {
   const searchParams = useSearchParams();
   const reducedMotion = useReducedMotion();
   const requestedModule = searchParams.get("module");
-  const initialModule = ["Dashboard", "Appointments", "Customers", "Services", "Staff", "Payments"].includes(requestedModule ?? "")
+  const initialModule = ["Dashboard", "Appointments", "Customers", "Staff", "Payments"].includes(requestedModule ?? "")
     ? requestedModule!
     : "Dashboard";
   const [active, setActive] = useState(initialModule);
@@ -226,7 +225,6 @@ export default function AdminDashboardContent() {
     { name: "Dashboard", icon: LayoutDashboard },
     { name: "Appointments", icon: CalendarDays, badge: appointments.filter((item) => item.status === "PENDING").length },
     { name: "Customers", icon: Users },
-    { name: "Services", icon: Scissors },
     { name: "Staff", icon: UserRound, badge: staff.filter((item) => item.attendance === "Absent").length },
     { name: "Payments", icon: Wallet, badge: payments.filter((item) => ["UNPAID", "PENDING", "FAILED"].includes(item.status)).length },
   ];
@@ -291,26 +289,6 @@ export default function AdminDashboardContent() {
     if (!phone?.trim()) return;
 
     runDatabaseAction("addCustomer", { name: name.trim(), phone: phone.trim() })
-      .catch((error) => window.alert(error.message));
-  }
-
-  function addService() {
-    const name = window.prompt("Enter service name:");
-    if (!name?.trim()) return;
-
-    const price = Number(window.prompt("Enter service price:"));
-    if (!Number.isFinite(price) || price <= 0) {
-      window.alert("Enter a valid price.");
-      return;
-    }
-
-    const duration = Number(window.prompt("Enter duration in minutes:"));
-    if (!Number.isInteger(duration) || duration <= 0) {
-      window.alert("Enter a valid duration.");
-      return;
-    }
-
-    runDatabaseAction("addService", { name: name.trim(), price, duration })
       .catch((error) => window.alert(error.message));
   }
 
@@ -468,7 +446,7 @@ export default function AdminDashboardContent() {
     openPayment(null, null);
   }
 
-  async function archiveItem(id: number, type: "customer" | "service" | "staff") {
+  async function archiveItem(id: number, type: "customer" | "staff") {
     await runDatabaseAction("archive", { id, type });
     showToast(`${type[0].toUpperCase()}${type.slice(1)} archived.`);
   }
@@ -500,16 +478,6 @@ export default function AdminDashboardContent() {
     });
     setAttendanceWarning(null);
     showToast("Staff member marked absent for today.");
-  }
-
-  async function logout() {
-    const response = await fetch("/api/auth/logout", { method: "POST" });
-    if (!response.ok) throw new Error("Unable to log out. Please try again.");
-    router.push("/");
-  }
-
-  function handleLogout() {
-    void logout().catch((error) => window.alert(error.message));
   }
 
   const filtered = <T extends object>(items: T[]) =>
@@ -763,24 +731,6 @@ export default function AdminDashboardContent() {
           </>
         );
 
-      case "Services":
-        return (
-          <>
-            <PageHeader title="Beauty Services" subtitle="Manage services, prices, and durations." button="Add Service" onClick={addService} />
-            {renderTable(
-              ["Service ID", "Service Name", "Price", "Duration", "Availability", "Action"],
-              filtered(services).map((s) => [
-                s.id,
-                <button key={`service-name-${s.id}`} type="button" onClick={() => { setActive("Appointments"); setSearch(s.name); }} className="font-medium hover:text-[#e6c568]">{s.name}</button>,
-                `₱${s.price.toLocaleString("en-PH")}`,
-                `${s.duration} minutes`,
-                <StatusPill key={`service-status-${s.id}`} status={s.isAvailable ? "Available" : "Unavailable"} />,
-                <button key={`archive-service-${s.id}`} onClick={() => void archiveItem(s.id, "service").catch((error) => showToast(error.message))} className="min-h-9 border border-[#c9a227]/20 px-3 text-xs text-[#d3ccba] hover:border-[#c9a227]/50">Archive</button>,
-              ])
-            )}
-          </>
-        );
-
       case "Staff":
         return (
           <>
@@ -889,8 +839,8 @@ export default function AdminDashboardContent() {
 
             <NeedsAttentionPanel items={needsAttention} />
 
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-              {isLoading ? Array.from({ length: 4 }, (_, index) => (
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              {isLoading ? Array.from({ length: 3 }, (_, index) => (
                 <div key={index} className="border border-[#c9a227]/20 bg-[#141414] p-5 sm:p-6">
                   <SkeletonShimmer className="mb-5 h-11 w-11" />
                   <SkeletonShimmer className="mb-3 h-3 w-2/3" />
@@ -899,7 +849,6 @@ export default function AdminDashboardContent() {
               )) : [
                 { title: "Today's Appointments", value: todayAppointments.length, icon: CalendarDays, action: () => { selectModule("Appointments"); setReservationDateFilter("today"); setReservationStatusFilter(""); } },
                 { title: "Total Customers", value: customers.length, icon: Users, action: () => selectModule("Customers") },
-                { title: "Available Services", value: services.filter((service) => service.isAvailable !== false).length, icon: Scissors, action: () => selectModule("Services") },
                 { title: "Total Sales", value: summary.collected, icon: PhilippinePeso, prefix: "₱", action: () => { selectModule("Payments"); setPaymentStatusFilter("PAID"); setPaymentDateFilter(""); } },
               ].map((stat, index) => (
                 <StatCard
@@ -1064,23 +1013,6 @@ export default function AdminDashboardContent() {
           </button>
           <div className="hidden sm:block">
             <p className="text-[11px] font-semibold tracking-[0.18em] text-[#8f8b80] uppercase">BINI Beauty Lounge / Management</p>
-          </div>
-          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
-            <motion.div
-              aria-hidden="true"
-              whileHover={reducedMotion ? undefined : { boxShadow: "0 0 0 5px rgb(201 162 39 / 10%), 0 0 22px rgb(201 162 39 / 22%)" }}
-              whileTap={reducedMotion ? undefined : { scale: 0.96 }}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#c9a227]/50 bg-[#c9a227]/10 font-serif font-bold text-[#e6c568]"
-            >
-              A
-            </motion.div>
-            <div>
-              <p className="text-sm font-bold text-[#f2eee4]">Administrator</p>
-              <p className="text-xs text-[#8f8b80]">System Admin</p>
-            </div>
-            <button type="button" onClick={handleLogout} title="Sign out" aria-label="Sign out" className="ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center text-[#8f8b80] transition-colors hover:bg-red-500/10 hover:text-red-300 sm:ml-2">
-              <LogOut size={18} />
-            </button>
           </div>
         </header>
 

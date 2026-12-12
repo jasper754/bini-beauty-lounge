@@ -36,9 +36,9 @@ export async function GET(request: Request) {
   const date = new URL(request.url).searchParams.get("date");
   const today = businessDate();
   const services = await prisma.service.findMany({
-    where: { archivedAt: null, isAvailable: true },
-    orderBy: { id: "asc" },
-    select: { id: true, name: true, price: true, duration: true },
+    where: { archivedAt: null },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, category: true, price: true, duration: true, isAvailable: true },
   });
 
   if (!date) {
@@ -88,7 +88,9 @@ export async function POST(request: Request) {
     const date = String(body.date ?? "").trim();
     const time = String(body.time ?? "").trim();
     const guests = Number(body.guests);
-    const serviceId = body.serviceId ? Number(body.serviceId) : null;
+    const rawServiceIds = body.serviceIds === undefined
+      ? (body.serviceId ? [body.serviceId] : [])
+      : body.serviceIds;
     const tablePreference = String(body.tablePreference ?? "").trim();
     const notes = String(body.notes ?? "").trim();
     const submissionKey = String(body.submissionKey ?? "").trim();
@@ -128,20 +130,32 @@ export async function POST(request: Request) {
     if (submissionKey.length < 16 || submissionKey.length > 100) {
       return NextResponse.json({ error: "Please retry submitting the reservation." }, { status: 400 });
     }
-    if (serviceId !== null) {
-      if (!Number.isInteger(serviceId) || serviceId < 1) {
-        return NextResponse.json({ error: "Please select a valid service." }, { status: 400 });
-      }
-      if (!(await prisma.service.findFirst({
-        where: { id: serviceId, archivedAt: null, isAvailable: true },
-      }))) {
-        return NextResponse.json({ error: "Please select a valid service." }, { status: 400 });
-      }
+    if (!Array.isArray(rawServiceIds) || rawServiceIds.length > 50) {
+      return NextResponse.json({ error: "Please select a valid list of services." }, { status: 400 });
     }
+    const serviceIds = rawServiceIds.map(Number);
+    if (serviceIds.some((id) => !Number.isInteger(id) || id < 1) ||
+      new Set(serviceIds).size !== serviceIds.length) {
+      return NextResponse.json({ error: "Please select valid, distinct services." }, { status: 400 });
+    }
+    const services = serviceIds.length
+      ? await prisma.service.findMany({
+          where: { id: { in: serviceIds }, archivedAt: null, isAvailable: true },
+          select: { id: true },
+        })
+      : [];
+    if (services.length !== serviceIds.length) {
+      return NextResponse.json({ error: "One or more selected services are unavailable." }, { status: 400 });
+    }
+    const serviceId = serviceIds[0] ?? null;
 
     const existingSubmission = await prisma.appointment.findUnique({
       where: { submissionKey },
-      include: { customer: true, service: true },
+      include: {
+        customer: true,
+        service: true,
+        appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+      },
     });
     if (existingSubmission) {
       if (existingSubmission.customer.accountId !== account.id) {
@@ -163,6 +177,12 @@ export async function POST(request: Request) {
           data: {
             customerId: customer.id,
             serviceId,
+            appointmentServices: {
+              create: serviceIds.map((selectedServiceId, position) => ({
+                position,
+                service: { connect: { id: selectedServiceId } },
+              })),
+            },
             date,
             time,
             guests,
@@ -171,7 +191,11 @@ export async function POST(request: Request) {
             submissionKey,
             status: "PENDING",
           },
-          include: { customer: true, service: true },
+          include: {
+            customer: true,
+            service: true,
+            appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+          },
         });
         const year = date.slice(0, 4);
         const reservationCode = `BINI-${year}-${String(appointment.id).padStart(4, "0")}`;
@@ -188,7 +212,11 @@ export async function POST(request: Request) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const submitted = await prisma.appointment.findUnique({
           where: { submissionKey },
-          include: { customer: true, service: true },
+          include: {
+            customer: true,
+            service: true,
+            appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+          },
         });
         if (submitted && submitted.customer.accountId === account.id) {
           return NextResponse.json({ confirmation: toConfirmation(submitted) }, { status: 200 });
@@ -222,7 +250,11 @@ function toConfirmation(appointment: {
   submittedAt: Date;
   customer: { name: string; email: string | null; phone: string };
   service: { name: string } | null;
+  appointmentServices?: { service: { name: string } }[];
 }) {
+  const serviceNames = appointment.appointmentServices?.length
+    ? appointment.appointmentServices.map((item) => item.service.name)
+    : appointment.service ? [appointment.service.name] : [];
   return {
     id: appointment.id,
     reservationId: appointment.reservationCode ?? `BINI-${appointment.date.slice(0, 4)}-${String(appointment.id).padStart(4, "0")}`,
@@ -233,7 +265,7 @@ function toConfirmation(appointment: {
     time: appointment.time,
     guests: appointment.guests,
     tablePreference: appointment.tablePreference,
-    service: appointment.service?.name ?? "General Reservation",
+    service: serviceNames.join(" + ") || "General Reservation",
     notes: appointment.notes,
     submittedAt: appointment.submittedAt.toISOString(),
     status: normalizeStatus(appointment.status),

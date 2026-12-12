@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 type RateLimitResult = {
@@ -43,35 +42,28 @@ export async function consumeRateLimit(
     where: { windowStartedAt: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
   });
 
-  const reset = await prisma.authRateLimit.updateMany({
-    where: { key, windowStartedAt: { lte: cutoff } },
-    data: { count: 1, windowStartedAt: now },
-  });
-  if (reset.count === 1) return { allowed: true, retryAfterSeconds: 0 };
-
   const existingBucket = await prisma.authRateLimit.findUnique({ where: { key } });
-  if (!existingBucket) {
-    try {
-      await prisma.authRateLimit.create({ data: { key, count: 1, windowStartedAt: now } });
-      return { allowed: true, retryAfterSeconds: 0 };
-    } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
-        throw error;
-      }
-    }
+
+  if (!existingBucket || existingBucket.windowStartedAt <= cutoff) {
+    await prisma.authRateLimit.upsert({
+      where: { key },
+      create: { key, count: 1, windowStartedAt: now },
+      update: { count: 1, windowStartedAt: now },
+    });
+    return { allowed: true, retryAfterSeconds: 0 };
   }
 
-  const increment = await prisma.authRateLimit.updateMany({
-    where: { key, windowStartedAt: { gt: cutoff }, count: { lt: maxAttempts } },
-    data: { count: { increment: 1 } },
-  });
-  if (increment.count === 1) return { allowed: true, retryAfterSeconds: 0 };
+  if (existingBucket.count < maxAttempts) {
+    await prisma.authRateLimit.update({
+      where: { key },
+      data: { count: { increment: 1 } },
+    });
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
 
-  const bucket = await prisma.authRateLimit.findUnique({ where: { key } });
-  if (!bucket) return { allowed: false, retryAfterSeconds: Math.ceil(windowMs / 1000) };
   const retryAfterSeconds = Math.max(
     1,
-    Math.ceil((bucket.windowStartedAt.getTime() + windowMs - now.getTime()) / 1000)
+    Math.ceil((existingBucket.windowStartedAt.getTime() + windowMs - now.getTime()) / 1000)
   );
   return { allowed: false, retryAfterSeconds };
 }

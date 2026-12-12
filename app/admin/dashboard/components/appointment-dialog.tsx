@@ -50,8 +50,14 @@ export default function AppointmentDialog({
 
   function staffUnavailableReason(member: Staff) {
     if (date === today && member.attendance !== "Present") return `Not available: ${member.attendance.toLowerCase()} today`;
-    if (mode === "create" && serviceId && member.serviceIds.length && !member.serviceIds.includes(Number(serviceId))) {
-      return "Does not offer this service";
+    const requiredServiceIds = mode === "create"
+      ? serviceId ? [Number(serviceId)] : []
+      : appointment?.serviceIds?.length
+        ? appointment.serviceIds
+        : appointment?.serviceId ? [appointment.serviceId] : [];
+    if (requiredServiceIds.length && member.serviceIds.length &&
+      requiredServiceIds.some((requiredServiceId) => !member.serviceIds.includes(requiredServiceId))) {
+      return "Does not offer all selected services";
     }
     if (time && (time < member.shiftStart || time >= member.shiftEnd)) return "Outside shift hours";
     return "";

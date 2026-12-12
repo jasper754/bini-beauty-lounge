@@ -73,6 +73,59 @@ function validDate(value: string) {
     date.getUTCDate() === day;
 }
 
+type AppointmentServiceInfo = {
+  id: number;
+  name: string;
+  price: number;
+  duration: number;
+};
+
+type AppointmentServiceRelations = {
+  serviceId: number;
+  service: AppointmentServiceInfo;
+}[];
+
+function getAppointmentServiceIds(appointment: {
+  serviceId: number | null;
+  appointmentServices?: { serviceId: number }[];
+}) {
+  const serviceIds = appointment.appointmentServices?.map((item) => item.serviceId) ?? [];
+  return serviceIds.length ? serviceIds : appointment.serviceId ? [appointment.serviceId] : [];
+}
+
+function getAppointmentServices(appointment: {
+  service: AppointmentServiceInfo | null;
+  appointmentServices?: AppointmentServiceRelations;
+}) {
+  const services = appointment.appointmentServices?.map((item) => item.service) ?? [];
+  return services.length ? services : appointment.service ? [appointment.service] : [];
+}
+
+function getAppointmentServiceLabel(
+  appointment: { service: AppointmentServiceInfo | null; appointmentServices?: AppointmentServiceRelations },
+  fallback = "General Appointment",
+) {
+  const names = getAppointmentServices(appointment).map((service) => service.name);
+  return names.length ? names.join(" + ") : fallback;
+}
+
+function getAppointmentServiceTotal(
+  appointment: { service: AppointmentServiceInfo | null; appointmentServices?: AppointmentServiceRelations },
+) {
+  const services = getAppointmentServices(appointment);
+  return services.length ? services.reduce((total, service) => total + service.price, 0) : null;
+}
+
+function getAppointmentDuration(appointment: {
+  service: { duration: number } | null;
+  appointmentServices?: { service: { duration: number } }[];
+}) {
+  const durations = appointment.appointmentServices?.map((item) => item.service.duration) ?? [];
+  return durations.length
+    ? durations.reduce((total, duration) => total + duration, 0)
+    : appointment.service?.duration ?? 60;
+}
+
 function localDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: BUSINESS_TIME_ZONE,
@@ -150,7 +203,7 @@ async function assertSlotAvailable(
 async function assertStaffAvailable(
   transaction: Prisma.TransactionClient,
   staffId: number,
-  serviceId: number,
+  serviceIds: number[],
   date: string,
   time: string,
   excludeAppointmentId?: number,
@@ -176,16 +229,19 @@ async function assertStaffAvailable(
   }
 
   if (staff.staffServices.length &&
-      !staff.staffServices.some((staffService) => staffService.serviceId === serviceId)) {
-    throw new WorkflowError(`${staff.name} does not offer this service.`);
+      serviceIds.some((serviceId) => !staff.staffServices.some((staffService) => staffService.serviceId === serviceId))) {
+    throw new WorkflowError(`${staff.name} does not offer all selected services.`);
   }
 
-  const service = await transaction.service.findUnique({ where: { id: serviceId } });
-  if (!service || !service.isAvailable || service.archivedAt) {
-    throw new WorkflowError("This service is currently unavailable.");
+  const services = await transaction.service.findMany({
+    where: { id: { in: serviceIds }, isAvailable: true, archivedAt: null },
+    select: { id: true, duration: true },
+  });
+  if (services.length !== serviceIds.length) {
+    throw new WorkflowError("One or more selected services are currently unavailable.");
   }
   const [hour, minute] = time.split(":").map(Number);
-  const endMinutes = hour * 60 + minute + service.duration;
+  const endMinutes = hour * 60 + minute + services.reduce((total, service) => total + service.duration, 0);
   const [shiftEndHour, shiftEndMinute] = staff.shiftEnd.split(":").map(Number);
   if (endMinutes > shiftEndHour * 60 + shiftEndMinute) {
     throw new WorkflowError(`${staff.name}'s shift ends before this service can finish.`);
@@ -198,13 +254,16 @@ async function assertStaffAvailable(
       id: excludeAppointmentId ? { not: excludeAppointmentId } : undefined,
       status: { in: ["CONFIRMED", "IN_SERVICE", "Confirmed", "Approved"] },
     },
-    include: { service: { select: { duration: true } } },
+    include: {
+      service: { select: { duration: true } },
+      appointmentServices: { include: { service: { select: { duration: true } } } },
+    },
   });
   const requestedStart = hour * 60 + minute;
   const overlaps = otherAppointments.some((appointment) => {
     const [otherHour, otherMinute] = appointment.time.split(":").map(Number);
     const otherStart = otherHour * 60 + otherMinute;
-    const otherEnd = otherStart + (appointment.service?.duration ?? 60);
+    const otherEnd = otherStart + getAppointmentDuration(appointment);
     return requestedStart < otherEnd && endMinutes > otherStart;
   });
   if (overlaps) {
@@ -216,7 +275,7 @@ async function assertStaffAvailable(
 
 async function chooseAvailableStaff(
   transaction: Prisma.TransactionClient,
-  serviceId: number,
+  serviceIds: number[],
   date: string,
   time: string,
 ) {
@@ -227,13 +286,13 @@ async function chooseAvailableStaff(
   });
   for (const candidate of candidates) {
     try {
-      await assertStaffAvailable(transaction, candidate.id, serviceId, date, time);
+      await assertStaffAvailable(transaction, candidate.id, serviceIds, date, time);
       return candidate.id;
     } catch (error) {
       if (!(error instanceof WorkflowError)) throw error;
     }
   }
-  throw new WorkflowError("No available staff member can perform this service at that time.", 409);
+  throw new WorkflowError("No available staff member can perform all selected services at that time.", 409);
 }
 
 async function ensurePaymentInvoice(
@@ -242,14 +301,15 @@ async function ensurePaymentInvoice(
     id: number;
     customerId: number;
     serviceId: number | null;
-    service: { price: number } | null;
+    service: AppointmentServiceInfo | null;
+    appointmentServices?: AppointmentServiceRelations;
   },
   complimentaryRequested: boolean,
 ) {
   if (!appointment.serviceId || !appointment.service) {
     throw new WorkflowError("Assign a service before confirming this appointment.");
   }
-  const amount = appointment.service.price;
+  const amount = getAppointmentServiceTotal(appointment) ?? 0;
   if (amount < 0 || !Number.isFinite(amount)) {
     throw new WorkflowError("The service price is invalid.", 409);
   }
@@ -291,6 +351,7 @@ async function updateAppointmentStatus(
     where: { id: appointmentId },
     include: {
       service: true,
+      appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
       payment: true,
     },
   });
@@ -313,7 +374,11 @@ async function updateAppointmentStatus(
   return prisma.$transaction(async (transaction) => {
     const appointment = await transaction.appointment.findUnique({
       where: { id: appointmentId },
-      include: { service: true, payment: true },
+      include: {
+        service: true,
+        appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+        payment: true,
+      },
     });
     if (!appointment) throw new WorkflowError("Appointment not found.", 404);
     if (normalizeAppointmentStatus(appointment.status) !== fromStatus) {
@@ -325,13 +390,14 @@ async function updateAppointmentStatus(
       if (!appointment.serviceId || !appointment.service) {
         throw new WorkflowError("Assign a service before confirming this appointment.");
       }
+      const serviceIds = getAppointmentServiceIds(appointment);
       if (staffId) {
         await assertStaffAvailable(
-          transaction, staffId, appointment.serviceId, appointment.date, appointment.time, appointment.id
+          transaction, staffId, serviceIds, appointment.date, appointment.time, appointment.id
         );
       } else {
         staffId = await chooseAvailableStaff(
-          transaction, appointment.serviceId, appointment.date, appointment.time
+          transaction, serviceIds, appointment.date, appointment.time
         );
       }
       const currentSlot = await transaction.reservationSlot.findUnique({
@@ -349,11 +415,12 @@ async function updateAppointmentStatus(
       if (!appointment.serviceId) {
         throw new WorkflowError("Assign a service before starting the appointment.");
       }
+      const serviceIds = getAppointmentServiceIds(appointment);
       if (staffId) {
         await assertStaffAvailable(
           transaction,
           staffId,
-          appointment.serviceId,
+          serviceIds,
           appointment.date,
           appointment.time,
           appointment.id,
@@ -361,7 +428,7 @@ async function updateAppointmentStatus(
       } else {
         staffId = await chooseAvailableStaff(
           transaction,
-          appointment.serviceId,
+          serviceIds,
           appointment.date,
           appointment.time,
         );
@@ -429,7 +496,11 @@ export async function GET() {
               date: { gte: today },
               status: { in: ["PENDING", "CONFIRMED", "IN_SERVICE", "Pending", "Approved"] },
             },
-            include: { customer: true, service: true },
+            include: {
+              customer: true,
+              service: true,
+              appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+            },
             orderBy: [{ date: "asc" }, { time: "asc" }],
           },
         },
@@ -439,6 +510,7 @@ export async function GET() {
         include: {
           customer: true,
           service: true,
+          appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
           staff: true,
           payment: true,
         },
@@ -447,7 +519,12 @@ export async function GET() {
       prisma.payment.findMany({
         include: {
           customer: true,
-          appointment: { include: { service: true } },
+          appointment: {
+            include: {
+              service: true,
+              appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+            },
+          },
         },
         orderBy: { id: "asc" },
       }),
@@ -466,8 +543,9 @@ export async function GET() {
       email: appointment.customer.email,
       phone: appointment.customer.phone,
       serviceId: appointment.serviceId,
-      service: appointment.service?.name ?? "General Appointment",
-      servicePrice: appointment.service?.price ?? null,
+      serviceIds: getAppointmentServiceIds(appointment),
+      service: getAppointmentServiceLabel(appointment),
+      servicePrice: getAppointmentServiceTotal(appointment),
       staffId: appointment.staffId,
       staff: appointment.staff?.name ?? "Unassigned",
       date: appointment.date,
@@ -482,11 +560,13 @@ export async function GET() {
       paymentStatus: appointment.payment
         ? normalizePaymentStatus(appointment.payment.status)
         : "UNPAID",
-      paymentAmount: appointment.payment?.amount ?? appointment.service?.price ?? 0,
+      paymentAmount: appointment.payment?.amount || getAppointmentServiceTotal(appointment) || 0,
     }));
 
     const mappedPayments = payments.map((payment) => {
-      const servicePrice = payment.appointment?.service?.price ?? null;
+      const servicePrice = payment.appointment
+        ? getAppointmentServiceTotal(payment.appointment)
+        : null;
       const amount = payment.amount > 0 ? payment.amount : servicePrice ?? payment.amount;
       return {
         id: payment.id,
@@ -499,7 +579,9 @@ export async function GET() {
           ? normalizeAppointmentStatus(payment.appointment.status)
           : null,
         serviceId: payment.appointment?.serviceId ?? null,
-        service: payment.appointment?.service?.name ?? "Legacy / unlinked",
+        service: payment.appointment
+          ? getAppointmentServiceLabel(payment.appointment, "Legacy / unlinked")
+          : "Legacy / unlinked",
         amount,
         amountNeedsRepair: payment.amount <= 0 && (servicePrice ?? 0) > 0,
         amountReceived: payment.amountReceived,
@@ -537,14 +619,14 @@ export async function GET() {
         ).length,
         nextAppointment: next ? {
           customer: next.customer.name,
-          service: next.service?.name ?? "General Appointment",
+          service: getAppointmentServiceLabel(next),
           date: next.date,
           time: next.time,
         } : null,
         upcomingAppointments: upcoming.map((appointment) => ({
           id: appointment.id,
           customer: appointment.customer.name,
-          service: appointment.service?.name ?? "General Appointment",
+          service: getAppointmentServiceLabel(appointment),
           date: appointment.date,
           time: appointment.time,
           status: normalizeAppointmentStatus(appointment.status),
@@ -637,14 +719,70 @@ export async function POST(request: Request) {
 
       case "addService": {
         const name = text(payload.name);
+        const category = text(payload.category) || "Other";
+        const description = text(payload.description);
         const price = Number(payload.price);
         const duration = Number(payload.duration);
-        if (!name || !Number.isFinite(price) || price <= 0 ||
+        const isAvailable = payload.isAvailable === undefined ? true : payload.isAvailable;
+        if (!name || name.length > 120 || category.length > 50 || description.length > 500 ||
+            typeof isAvailable !== "boolean" ||
+            !Number.isFinite(price) || price <= 0 ||
             !Number.isInteger(duration) || duration <= 0) {
-          throw new WorkflowError("Services need a name, positive price, and valid duration.");
+          throw new WorkflowError("Services need a name, category, positive price, and valid duration.");
         }
-        const service = await prisma.service.create({ data: { name, price, duration } });
+        const service = await prisma.service.create({
+          data: { name, category, description, price, duration, isAvailable },
+        });
         return NextResponse.json({ ok: true, serviceId: service.id });
+      }
+
+      case "updateService": {
+        const id = positiveId(payload.id, "Service");
+        const name = text(payload.name);
+        const category = text(payload.category);
+        const description = text(payload.description);
+        const price = Number(payload.price);
+        const duration = Number(payload.duration);
+        if (!name || name.length > 120 || !category || category.length > 50 ||
+            description.length > 500 || typeof payload.isAvailable !== "boolean" ||
+            !Number.isFinite(price) || price <= 0 ||
+            !Number.isInteger(duration) || duration <= 0) {
+          throw new WorkflowError("Enter a name, category, description, positive price, and valid duration.");
+        }
+        const service = await prisma.service.findFirst({
+          where: { id, archivedAt: null },
+          select: { id: true },
+        });
+        if (!service) throw new WorkflowError("Choose an active service.", 404);
+        const updated = await prisma.service.update({
+          where: { id },
+          data: {
+            name,
+            category,
+            description,
+            price,
+            duration,
+            isAvailable: payload.isAvailable,
+          },
+        });
+        return NextResponse.json({ ok: true, serviceId: updated.id });
+      }
+
+      case "setServiceAvailability": {
+        const id = positiveId(payload.id, "Service");
+        if (typeof payload.isAvailable !== "boolean") {
+          throw new WorkflowError("Choose whether the service should be enabled or disabled.");
+        }
+        const service = await prisma.service.findFirst({
+          where: { id, archivedAt: null },
+          select: { id: true },
+        });
+        if (!service) throw new WorkflowError("Choose an active service.", 404);
+        const updated = await prisma.service.update({
+          where: { id },
+          data: { isAvailable: payload.isAvailable },
+        });
+        return NextResponse.json({ ok: true, isAvailable: updated.isAvailable });
       }
 
       case "addStaff": {
@@ -706,7 +844,7 @@ export async function POST(request: Request) {
             ? null
             : await resolveStaffId(staffIdValue);
           if (staffId !== null) {
-            await assertStaffAvailable(transaction, positiveId(staffId, "Staff"), serviceId, date, time);
+            await assertStaffAvailable(transaction, positiveId(staffId, "Staff"), [serviceId], date, time);
           }
           const appointment = await transaction.appointment.create({
             data: {
@@ -742,7 +880,10 @@ export async function POST(request: Request) {
         const invoice = await prisma.$transaction(async (transaction) => {
           const appointment = await transaction.appointment.findUnique({
             where: { id: appointmentId },
-            include: { service: true },
+            include: {
+              service: true,
+              appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+            },
           });
           if (!appointment) throw new WorkflowError("Choose an existing appointment.", 404);
           const appointmentStatus = normalizeAppointmentStatus(appointment.status);
@@ -772,7 +913,7 @@ export async function POST(request: Request) {
         const date = localDate(now);
         const time = localTime(now);
         const appointment = await prisma.$transaction(async (transaction) => {
-          if (staffId) await assertStaffAvailable(transaction, staffId, serviceId, date, time);
+          if (staffId) await assertStaffAvailable(transaction, staffId, [serviceId], date, time);
           const created = await transaction.appointment.create({
             data: {
               customerId,
@@ -832,7 +973,14 @@ export async function POST(request: Request) {
         const result = await prisma.$transaction(async (transaction) => {
           const payment = await transaction.payment.findUnique({
             where: { id },
-            include: { appointment: { include: { service: true } } },
+            include: {
+              appointment: {
+                include: {
+                  service: true,
+                  appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+                },
+              },
+            },
           });
           if (!payment || !payment.appointmentId || !payment.appointment) {
             throw new WorkflowError("This payment is not linked to an appointment.", 409);
@@ -847,7 +995,7 @@ export async function POST(request: Request) {
           }
           const total = payment.amount > 0
             ? payment.amount
-            : payment.appointment.service?.price ?? 0;
+            : getAppointmentServiceTotal(payment.appointment) ?? 0;
           if (!payment.complimentary && total <= 0) {
             throw new WorkflowError("The service price must be greater than ₱0.");
           }
@@ -942,20 +1090,24 @@ export async function POST(request: Request) {
         return await prisma.$transaction(async (transaction) => {
           const current = await transaction.appointment.findUnique({
             where: { id },
-            include: { service: true },
+            include: {
+              service: true,
+              appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+            },
           });
           if (!current) throw new WorkflowError("Appointment not found.", 404);
           if (!["PENDING", "CONFIRMED"].includes(normalizeAppointmentStatus(current.status))) {
             throw new WorkflowError("Only pending or confirmed appointments can be rescheduled.", 409);
           }
           let staffId = payload.staffId ? positiveId(payload.staffId, "Staff") : current.staffId;
+          const serviceIds = getAppointmentServiceIds(current);
           await assertSlotAvailable(transaction, date, time, id);
-          if (staffId && current.serviceId) {
-            await assertStaffAvailable(transaction, staffId, current.serviceId, date, time, id);
+          if (staffId && serviceIds.length) {
+            await assertStaffAvailable(transaction, staffId, serviceIds, date, time, id);
           } else if (!staffId &&
-            current.serviceId &&
+            serviceIds.length &&
             normalizeAppointmentStatus(current.status) === "CONFIRMED") {
-            staffId = await chooseAvailableStaff(transaction, current.serviceId, date, time);
+            staffId = await chooseAvailableStaff(transaction, serviceIds, date, time);
           }
           const oldSchedule = `${current.date} ${current.time}`;
           await transaction.reservationSlot.deleteMany({ where: { appointmentId: id } });
@@ -983,10 +1135,20 @@ export async function POST(request: Request) {
         const id = positiveId(payload.id, "Appointment");
         const staffId = positiveId(payload.staffId, "Staff");
         await prisma.$transaction(async (transaction) => {
-          const current = await transaction.appointment.findUnique({ where: { id } });
+          const current = await transaction.appointment.findUnique({
+            where: { id },
+            include: { appointmentServices: true },
+          });
           if (!current || !current.serviceId) throw new WorkflowError("Appointment or service not found.", 404);
           if (!isActiveAppointment(current.status)) throw new WorkflowError("Only active appointments can be reassigned.", 409);
-          await assertStaffAvailable(transaction, staffId, current.serviceId, current.date, current.time, id);
+          await assertStaffAvailable(
+            transaction,
+            staffId,
+            getAppointmentServiceIds(current),
+            current.date,
+            current.time,
+            id,
+          );
           await transaction.appointment.update({ where: { id }, data: { staffId } });
           await writeAudit(transaction, actor, {
             entityType: "APPOINTMENT",
@@ -1011,7 +1173,11 @@ export async function POST(request: Request) {
             date: { gte: date },
             status: { in: ["PENDING", "CONFIRMED", "IN_SERVICE", "Pending", "Approved"] },
           },
-          include: { customer: true, service: true },
+          include: {
+            customer: true,
+            service: true,
+            appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+          },
           orderBy: [{ date: "asc" }, { time: "asc" }],
         });
         return NextResponse.json({
@@ -1021,7 +1187,8 @@ export async function POST(request: Request) {
           ).map((appointment) => ({
             id: appointment.id,
             customer: appointment.customer.name,
-            service: appointment.service?.name ?? "General Appointment",
+            service: getAppointmentServiceLabel(appointment),
+            serviceIds: getAppointmentServiceIds(appointment),
             date: appointment.date,
             time: appointment.time,
             serviceId: appointment.serviceId,
@@ -1046,7 +1213,11 @@ export async function POST(request: Request) {
                 date: { gte: date },
                 status: { in: ["PENDING", "CONFIRMED", "IN_SERVICE", "Pending", "Approved"] },
               },
-              include: { customer: true, service: true },
+              include: {
+                customer: true,
+                service: true,
+                appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+              },
               orderBy: [{ date: "asc" }, { time: "asc" }],
             });
             const affected = upcoming.filter((appointment) =>
@@ -1060,8 +1231,9 @@ export async function POST(request: Request) {
                 { affectedAppointments: affected.map((appointment) => ({
                   id: appointment.id,
                   customer: appointment.customer.name,
-                  service: appointment.service?.name ?? "General Appointment",
+                  service: getAppointmentServiceLabel(appointment),
                   serviceId: appointment.serviceId,
+                  serviceIds: getAppointmentServiceIds(appointment),
                   date: appointment.date,
                   time: appointment.time,
                   status: normalizeAppointmentStatus(appointment.status),

@@ -39,15 +39,16 @@ The current in-person collection flow records payment only when the full invoice
 
 | Entity / current state | Action | Next state | Side effects |
 | --- | --- | --- | --- |
-| Appointment / `PENDING` | Confirm | `CONFIRMED` | Validate service and staff; assign staff if needed; claim slot; create or repair the unique linked `UNPAID` invoice at service price; audit actor and time. A zero-price service requires explicit complimentary confirmation. |
+| Appointment / `PENDING` | Confirm | `CONFIRMED` | Validate all selected services and staff; assign staff if needed; claim slot; create or repair the unique linked `UNPAID` invoice at the combined service price; audit actor and time. A zero-price appointment requires explicit complimentary confirmation. |
 | Appointment / `PENDING` or `CONFIRMED` | Cancel / No-show | `CANCELLED` / `NO_SHOW` | Require a reason; release slot; audit actor, timestamp, reason, and optional note. If a cancelled appointment has a paid invoice, offer refund. |
 | Appointment / `CONFIRMED` | Start service | `IN_SERVICE` | Validate staff attendance, shift, offered service, and overlap. |
 | Appointment / `IN_SERVICE` | Complete service | `COMPLETED` | Release slot; audit. If unpaid, keep a persistent collect-payment action on the row. |
-| Appointment / `PENDING` or `CONFIRMED` | Reschedule / reassign | Same lifecycle state | Validate date, slot, staff attendance, service compatibility, shift, and duration overlap; audit old/new schedule or staff. |
+| Appointment / `PENDING` or `CONFIRMED` | Reschedule / reassign | Same lifecycle state | Validate date, slot, staff attendance, compatibility with all selected services, shift, and combined duration overlap; audit old/new schedule or staff. |
 | Payment / `UNPAID` or `PENDING` | Mark paid | `PAID` | Require linked active appointment, valid method, full amount received, and GCash reference when applicable; save receipt code, change due, and audit; update collected/today sales. |
 | Payment / `PAID` | Refund | `REFUNDED` | Require a reason; retain original payment and appointment link; audit; exclude from collected sales. |
 | Staff / daily attendance | Mark absent | Daily record becomes `Absent` | First list upcoming/in-service assignments. Mark absent only after each is reassigned or rescheduled; save date and audit. |
-| Customer / service / staff | Archive | Archived | Refuse while active appointments remain. Services are also marked unavailable. |
+| Customer / staff | Archive | Archived | Refuse while active appointments remain. |
+| Service | Disable / Enable | Unavailable / Available | Disabled services remain visible on the public services page as unavailable, but are omitted from booking choices. |
 
 SQLite stores workflow states as strings; the API normalizes legacy values and enforces the transition tables in `lib/admin-workflows.ts`.
 
@@ -72,7 +73,7 @@ Focus-visible controls use a gold outline. Live feedback uses polite status anno
 
 ### Happy path
 
-1. Create a booking in `PENDING`.
+1. Create a booking in `PENDING`; customers may select more than one available service, shown together on the appointment.
 2. Confirm it. The API assigns/validates staff and creates the linked invoice in the same transaction.
 3. Use **Collect payment** from the follow-up toast or payment row. Select Cash, GCash, or Card and enter the amount received. Cash change is calculated; GCash requires a reference.
 4. The paid receipt is saved and sales summaries refresh from the same API data.
@@ -93,6 +94,9 @@ Focus-visible controls use a gold outline. Live feedback uses polite status anno
 - `Payment` stores invoice amount, received amount, method, optional GCash reference, receipt code, complimentary flag, status, and paid timestamp.
 - `StaffAttendance` is unique by `(staffId, date)` and stores status, time in/out, and note.
 - `StaffService` stores offered services; staff records store shift bounds and archive state.
+- `AppointmentService` links each appointment to its selected services in booking order; older appointments continue to use their primary `Appointment.serviceId`.
+- Service categories, descriptions, prices, durations, and availability are managed by admins from pencil controls on the public Services page; regular users can only view the catalog.
+- Service availability can be toggled without archiving the record.
 - `AuditLog` records appointment, payment, attendance, and archive events with actor, timestamp, before/after state, reason, and note.
 - Service and staff availability, slot uniqueness, service duration, and shift bounds are checked server-side.
 
@@ -120,7 +124,7 @@ Paid/pending status mismatches are reported for manual review and are not silent
 - **Walk-ins:** create an appointment and invoice in one transaction; no orphan payment path.
 - **Timezone:** booking dates, attendance dates, sales-day totals, and upcoming appointment checks use `Asia/Manila`.
 - **Offline/API errors:** mutations return errors, forms remain open for retry, and refresh failures expose a retry button.
-- **Staff reassignment:** replacement must be present on the appointment date, offer the service, be on shift, and have no overlapping service.
+- **Staff reassignment:** replacement must be present on the appointment date, offer every selected service, be on shift, and have no overlapping appointment for the combined duration.
 - **Complimentary service:** zero-value invoices require an explicit flag; zero amounts are not accepted as ordinary payments.
 - **Refunds:** only paid payments can be refunded; a reason is recorded and the original payment remains linked.
 - **Legacy orphans:** displayed as needing a manual link, never collected through the new flow, and only unambiguous records are repairable by the cleanup tool.

@@ -11,6 +11,8 @@ export type Customer = {
 export type Service = {
   id: number;
   name: string;
+  category: string;
+  description: string;
   price: number;
   duration: number;
   isAvailable?: boolean;
@@ -61,6 +63,7 @@ export type Appointment = {
   email?: string | null;
   phone?: string;
   serviceId: number | null;
+  serviceIds?: number[];
   service: string;
   servicePrice: number | null;
   staffId: number | null;

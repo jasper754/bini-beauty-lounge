@@ -15,11 +15,19 @@ export async function GET(
       reservationCode: reservationCode.toUpperCase(),
       customer: { accountId: account.id },
     },
-    include: { customer: true, service: true },
+    include: {
+      customer: true,
+      service: true,
+      appointmentServices: { include: { service: true }, orderBy: { position: "asc" } },
+    },
   });
   if (!appointment) {
     return NextResponse.json({ error: "No reservation matched that ID and email." }, { status: 404 });
   }
+
+  const serviceNames = appointment.appointmentServices.length
+    ? appointment.appointmentServices.map((item) => item.service.name)
+    : appointment.service ? [appointment.service.name] : [];
 
   return NextResponse.json({
     id: appointment.id,
@@ -31,7 +39,7 @@ export async function GET(
     time: appointment.time,
     guests: appointment.guests,
     tablePreference: appointment.tablePreference,
-    service: appointment.service?.name ?? "General Reservation",
+    service: serviceNames.join(" + ") || "General Reservation",
     notes: appointment.notes,
     submittedAt: appointment.submittedAt.toISOString(),
     status: normalizeStatus(appointment.status),

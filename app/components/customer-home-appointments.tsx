@@ -54,7 +54,7 @@ export default function CustomerHomeAppointments() {
   if (pathname !== "/" || status === "loading" || status === "unauthenticated") return null;
 
   return (
-    <section id="appointments" className="bg-[#111110] px-6 py-10 text-[#f2eee4] md:px-10 md:py-14 lg:px-16">
+    <section id="appointments" className="min-h-0 flex-1 overflow-y-auto bg-[#111110] px-6 py-10 text-[#f2eee4] md:px-10 md:py-14 lg:px-16">
       <div className="mx-auto max-w-[1100px]">
         <p className="text-[9px] font-semibold tracking-[0.28em] text-[#d0b442]">— CUSTOMER ACCOUNT</p>
         <div className="mt-3 flex flex-col gap-5 border-b border-[#b9a24c]/30 pb-7 sm:flex-row sm:items-end sm:justify-between">
