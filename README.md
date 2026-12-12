@@ -106,7 +106,7 @@ The SQLite database is stored at `prisma/dev.db`, and booking changes are writte
 Start the development server:
 
 ```powershell
-npm run dev
+npm  dev
 ```
 
 Open:
@@ -180,7 +180,7 @@ Create a production build:
 
 ```powershell
 npm run build
-```
+```run
 
 Start the production build:
 
